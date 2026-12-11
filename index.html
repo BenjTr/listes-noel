@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Listes de Noël</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <h1>Listes de Noël</h1>
+    <button type="button" id="logout" class="btn btn-secondary" hidden>Se déconnecter</button>
+  </header>
+
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+
+  <main>
+    <!-- Connexion -->
+    <section id="login-view" aria-labelledby="login-title" hidden>
+      <h2 id="login-title">Connexion</h2>
+      <form id="login-form" class="card">
+        <label for="email">E-mail</label>
+        <input id="email" name="email" type="email" autocomplete="username" inputmode="email" required>
+
+        <label for="password">Mot de passe</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+
+        <button type="submit" class="btn btn-primary">Se connecter</button>
+      </form>
+      <p class="hint">Pas de compte ? Demandez-le à l'organisateur de la famille.</p>
+    </section>
+
+    <!-- Application -->
+    <div id="app-view" hidden>
+      <section aria-labelledby="mine-title">
+        <h2 id="mine-title">Ma liste</h2>
+        <p class="hint">Vous ne voyez jamais qui a réservé vos cadeaux : c'est une surprise !</p>
+
+        <form id="item-form" class="card">
+          <h3 id="item-form-title">Ajouter une idée</h3>
+          <input type="hidden" name="id">
+
+          <label for="item-title">Titre</label>
+          <input id="item-title" name="title" type="text" maxlength="200" required autocomplete="off">
+
+          <label for="item-url">Lien <span class="optional">(facultatif)</span></label>
+          <input id="item-url" name="url" type="url" inputmode="url" placeholder="https://…" autocomplete="off">
+
+          <label for="item-note">Note ou prix <span class="optional">(facultatif)</span></label>
+          <input id="item-note" name="note" type="text" maxlength="500" autocomplete="off">
+
+          <div class="actions">
+            <button type="submit" class="btn btn-primary" id="item-submit">Ajouter</button>
+            <button type="button" class="btn btn-secondary" id="item-cancel" hidden>Annuler</button>
+          </div>
+        </form>
+
+        <ul id="my-items" class="items"></ul>
+      </section>
+
+      <section aria-labelledby="family-title">
+        <h2 id="family-title">Les listes de la famille</h2>
+        <div id="family-lists"></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

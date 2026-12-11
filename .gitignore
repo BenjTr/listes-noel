@@ -1,0 +1,14 @@
+# Claude Code : réglages et état propres à la machine
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
+
+# Secrets / environnement local
+.env
+.env.*
+*.local.toml
+config.user.toml
+
+# OS / éditeur
+.DS_Store
+Thumbs.db
