@@ -10,7 +10,27 @@
 
 begin;
 
--- Trois utilisateurs fictifs : A (propriétaire de la liste), B et C (de la famille).
+-- E-mails autorisés et prénoms fictifs (dans la transaction, donc annulés).
+insert into public.allowed_emails (email)
+values ('test-a@example.invalid'), ('test-b@example.invalid'),
+       ('test-c@example.invalid'), ('test-d@example.invalid');
+insert into public.family_members (display_name)
+values ('Test RLS A'), ('Test RLS B'), ('Test RLS C'), ('Test RLS D'), ('Test RLS E');
+
+-- Un e-mail absent des E-mails autorisés ne peut pas créer de compte (REQ-25).
+do $$
+begin
+  insert into auth.users (id, instance_id, aud, role, email)
+  values ('eeeeeeee-0000-4000-8000-000000000005', '00000000-0000-0000-0000-000000000000',
+          'authenticated', 'authenticated', 'test-x@example.invalid');
+  raise exception 'ECHEC : un e-mail non autorisé a pu créer un compte';
+exception
+  when raise_exception then
+    if sqlerrm not like 'E-mail non autoris%' then raise; end if;  -- attendu : refus
+end $$;
+
+-- Quatre utilisateurs fictifs : A (propriétaire de la liste), B et C (de la
+-- famille), D (compte sans Profil). L'e-mail autorisé est comparé sans casse.
 insert into auth.users (id, instance_id, aud, role, email)
 values
   ('aaaaaaaa-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000',
@@ -18,11 +38,31 @@ values
   ('bbbbbbbb-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000000',
    'authenticated', 'authenticated', 'test-b@example.invalid'),
   ('cccccccc-0000-4000-8000-000000000003', '00000000-0000-0000-0000-000000000000',
-   'authenticated', 'authenticated', 'test-c@example.invalid');
--- (le trigger crée les profils automatiquement)
+   'authenticated', 'authenticated', 'test-c@example.invalid'),
+  ('dddddddd-0000-4000-8000-000000000004', '00000000-0000-0000-0000-000000000000',
+   'authenticated', 'authenticated', 'Test-D@Example.invalid');
+
+-- Identifiant du prénom de B, gardé pour tester une réclamation refusée
+-- (un prénom réclamé n'est plus lisible depuis le site).
+select set_config('test.member_b',
+  (select id::text from public.family_members where display_name = 'Test RLS B'), true);
+
+set local role authenticated;
+
+-- ---- A, B et C réclament chacun leur Profil ----
+select set_config('request.jwt.claims',
+  '{"sub":"aaaaaaaa-0000-4000-8000-000000000001","role":"authenticated"}', true);
+select public.claim_member((select id from public.family_members where display_name = 'Test RLS A'));
+
+select set_config('request.jwt.claims',
+  '{"sub":"bbbbbbbb-0000-4000-8000-000000000002","role":"authenticated"}', true);
+select public.claim_member((select id from public.family_members where display_name = 'Test RLS B'));
+
+select set_config('request.jwt.claims',
+  '{"sub":"cccccccc-0000-4000-8000-000000000003","role":"authenticated"}', true);
+select public.claim_member((select id from public.family_members where display_name = 'Test RLS C'));
 
 -- ---- On agit en tant que A : A ajoute un cadeau à sa liste ----
-set local role authenticated;
 select set_config('request.jwt.claims',
   '{"sub":"aaaaaaaa-0000-4000-8000-000000000001","role":"authenticated"}', true);
 
@@ -191,6 +231,107 @@ begin
       where recipient_id = 'bbbbbbbb-0000-4000-8000-000000000002') <> 0 then
     raise exception 'ECHEC : B voit un cadeau hors liste prévu pour lui';
   end if;
+end $$;
+
+-- ===============================================================
+-- Réclamation du Profil (REQ-19 à REQ-23)
+-- ===============================================================
+
+-- ---- En tant que D (connecté, sans Profil) : D ne voit AUCUNE Liste ----
+select set_config('request.jwt.claims',
+  '{"sub":"dddddddd-0000-4000-8000-000000000004","role":"authenticated"}', true);
+
+do $$
+begin
+  if (select count(*) from public.profiles) <> 0 then
+    raise exception 'ECHEC : un compte sans Profil voit des profils';
+  end if;
+  if (select count(*) from public.items) <> 0 then
+    raise exception 'ECHEC : un compte sans Profil voit des cadeaux';
+  end if;
+  if (select count(*) from public.reservations) <> 0 then
+    raise exception 'ECHEC : un compte sans Profil voit des réservations';
+  end if;
+  if (select count(*) from public.extra_gifts) <> 0 then
+    raise exception 'ECHEC : un compte sans Profil voit des cadeaux hors liste';
+  end if;
+  -- D voit seulement les Profils libres (D et E parmi les prénoms de test)
+  if (select count(*) from public.family_members where display_name like 'Test RLS %') <> 2 then
+    raise exception 'ECHEC : D devrait voir exactement les 2 Profils de test libres';
+  end if;
+end $$;
+
+-- D ne peut pas ajouter de cadeau sans Profil
+do $$
+begin
+  insert into public.items (title) values ('Cadeau sans profil');
+  raise exception 'ECHEC : un compte sans Profil a pu ajouter un cadeau';
+exception
+  when insufficient_privilege then null;  -- attendu
+end $$;
+
+-- D ne peut ni lire claimed_by, ni s'attribuer un Profil sans passer par claim_member
+do $$
+begin
+  perform claimed_by from public.family_members;
+  raise exception 'ECHEC : D peut lire claimed_by';
+exception
+  when insufficient_privilege then null;  -- attendu
+end $$;
+
+do $$
+begin
+  insert into public.profiles (id, display_name)
+  values ('dddddddd-0000-4000-8000-000000000004', 'Test RLS B');
+  raise exception 'ECHEC : D a pu créer un profil directement';
+exception
+  when insufficient_privilege then null;  -- attendu
+end $$;
+
+-- D ne peut pas lire les e-mails autorisés
+do $$
+begin
+  perform 1 from public.allowed_emails;
+  raise exception 'ECHEC : D peut lire les e-mails autorisés';
+exception
+  when insufficient_privilege then null;  -- attendu
+end $$;
+
+-- Un Profil déjà réclamé est refusé (REQ-21)
+do $$
+begin
+  perform public.claim_member(current_setting('test.member_b')::bigint);
+  raise exception 'ECHEC : D a pu réclamer le Profil de B';
+exception
+  when raise_exception then
+    if sqlerrm <> 'Ce prénom n''est plus disponible.' then raise; end if;  -- attendu
+end $$;
+
+-- D réclame son Profil : cela marche une fois
+select public.claim_member((select id from public.family_members where display_name = 'Test RLS D'));
+
+do $$
+begin
+  if (select display_name from public.profiles
+      where id = 'dddddddd-0000-4000-8000-000000000004') is distinct from 'Test RLS D' then
+    raise exception 'ECHEC : D devrait avoir le Profil Test RLS D';
+  end if;
+  if (select count(*) from public.items) = 0 then
+    raise exception 'ECHEC : D devrait voir les Listes une fois son Profil réclamé';
+  end if;
+  if exists (select 1 from public.family_members where display_name = 'Test RLS D') then
+    raise exception 'ECHEC : le Profil réclamé par D est encore affiché comme libre';
+  end if;
+end $$;
+
+-- Un seul Profil par compte (REQ-22)
+do $$
+begin
+  perform public.claim_member((select id from public.family_members where display_name = 'Test RLS E'));
+  raise exception 'ECHEC : D a pu réclamer un second Profil';
+exception
+  when raise_exception then
+    if sqlerrm <> 'Ce compte a déjà un profil.' then raise; end if;  -- attendu
 end $$;
 
 rollback;

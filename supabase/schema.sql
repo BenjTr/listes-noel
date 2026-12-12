@@ -43,30 +43,92 @@ create index extra_gifts_recipient_id_idx on public.extra_gifts (recipient_id);
 create index extra_gifts_author_id_idx on public.extra_gifts (author_id);
 
 -- ---------------------------------------------------------------
--- Profil créé automatiquement à la création d'un compte.
--- Nom affiché par défaut = partie de l'e-mail avant le @ ;
--- à corriger ensuite dans Table Editor > profiles.
+-- Profils (prénoms) et e-mails autorisés, saisis par l'Organisateur
+-- dans SQL Editor (voir README). Une ligne dans profiles = un Profil
+-- réclamé par un compte ; il n'y a plus de profil créé automatiquement.
 -- ---------------------------------------------------------------
 
-create function public.handle_new_user()
+create table public.family_members (
+  id bigint generated always as identity primary key,
+  display_name text not null unique check (char_length(display_name) between 1 and 50),
+  claimed_by uuid unique references auth.users (id) on delete set null
+);
+
+create table public.allowed_emails (
+  email text primary key
+);
+
+-- Refuse la création d'un compte dont l'e-mail n'est pas autorisé (REQ-25).
+create function public.check_allowed_email()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
 begin
-  insert into public.profiles (id, display_name)
-  values (
-    new.id,
-    coalesce(nullif(new.raw_user_meta_data ->> 'display_name', ''), split_part(new.email, '@', 1))
-  );
+  if not exists (
+    select 1 from public.allowed_emails a
+    where lower(a.email) = lower(new.email)
+  ) then
+    raise exception 'E-mail non autorisé';
+  end if;
   return new;
 end;
 $$;
 
-create trigger on_auth_user_created
-  after insert on auth.users
-  for each row execute function public.handle_new_user();
+revoke execute on function public.check_allowed_email() from public, anon, authenticated;
+
+create trigger on_auth_user_check_email
+  before insert on auth.users
+  for each row execute function public.check_allowed_email();
+
+-- Le compte connecté a-t-il réclamé un Profil ? (security definer :
+-- évite la récursion de la RLS de profiles)
+create function public.is_member()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.profiles where id = auth.uid());
+$$;
+
+revoke execute on function public.is_member() from public, anon;
+grant execute on function public.is_member() to authenticated;
+
+-- Réclamer un Profil (REQ-20 à REQ-22) : une seule fois par compte,
+-- un prénom déjà réclamé est refusé.
+create function public.claim_member(member_id bigint)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+  member_name text;
+begin
+  if uid is null then
+    raise exception 'Non connecté.' using errcode = '42501';
+  end if;
+  if exists (select 1 from public.profiles where id = uid) then
+    raise exception 'Ce compte a déjà un profil.';
+  end if;
+  -- Mise à jour conditionnelle : verrouille la ligne, une seule réclamation gagne.
+  update public.family_members
+  set claimed_by = uid
+  where id = member_id and claimed_by is null
+  returning display_name into member_name;
+  if member_name is null then
+    raise exception 'Ce prénom n''est plus disponible.';
+  end if;
+  insert into public.profiles (id, display_name) values (uid, member_name);
+end;
+$$;
+
+revoke execute on function public.claim_member(bigint) from public, anon;
+grant execute on function public.claim_member(bigint) to authenticated;
 
 -- ---------------------------------------------------------------
 -- Droits : rien pour les visiteurs non connectés (anon).
@@ -81,6 +143,9 @@ grant select, insert, update, delete on public.items to authenticated;
 grant select, insert, delete on public.reservations to authenticated;
 grant select, insert, delete on public.extra_gifts to authenticated;
 grant update (note) on public.extra_gifts to authenticated;   -- seule la note est modifiable
+-- Prénoms : seulement id + prénom des Profils libres. E-mails autorisés : rien.
+revoke all on public.family_members, public.allowed_emails from anon, authenticated;
+grant select (id, display_name) on public.family_members to authenticated;
 
 -- ---------------------------------------------------------------
 -- RLS : activée sur toutes les tables
@@ -90,18 +155,27 @@ alter table public.profiles enable row level security;
 alter table public.items enable row level security;
 alter table public.reservations enable row level security;
 alter table public.extra_gifts enable row level security;
+alter table public.family_members enable row level security;
+alter table public.allowed_emails enable row level security;   -- aucune politique : rien n'est lisible
 
--- profiles : lecture par tout utilisateur connecté
+-- family_members : un membre connecté ne voit que les Profils libres
+create policy "family_members_select_unclaimed" on public.family_members
+  for select to authenticated
+  using (claimed_by is null);
+
+-- REQ-23 : sans Profil réclamé, aucune lecture ni ajout (is_member()).
+
+-- profiles : lecture par tout membre (compte avec Profil)
 create policy "profiles_select" on public.profiles
-  for select to authenticated using (true);
+  for select to authenticated using ((select public.is_member()));
 
 -- items : lecture par tous, écriture par le propriétaire uniquement
 create policy "items_select" on public.items
-  for select to authenticated using (true);
+  for select to authenticated using ((select public.is_member()));
 
 create policy "items_insert_own" on public.items
   for insert to authenticated
-  with check (owner_id = (select auth.uid()));
+  with check ((select public.is_member()) and owner_id = (select auth.uid()));
 
 create policy "items_update_own" on public.items
   for update to authenticated
@@ -121,7 +195,8 @@ create policy "items_delete_own" on public.items
 create policy "reservations_select_not_my_items" on public.reservations
   for select to authenticated
   using (
-    exists (
+    (select public.is_member())
+    and exists (
       select 1 from public.items i
       where i.id = reservations.item_id
         and i.owner_id <> (select auth.uid())
@@ -134,7 +209,8 @@ create policy "reservations_select_not_my_items" on public.reservations
 create policy "reservations_insert_self_not_my_items" on public.reservations
   for insert to authenticated
   with check (
-    reserved_by = (select auth.uid())
+    (select public.is_member())
+    and reserved_by = (select auth.uid())
     and exists (
       select 1 from public.items i
       where i.id = reservations.item_id
@@ -153,13 +229,14 @@ create policy "reservations_delete_own" on public.reservations
 -- Ne créez pas de VUE sur extra_gifts : une vue contourne la RLS par défaut.
 create policy "extra_gifts_select_not_for_me" on public.extra_gifts
   for select to authenticated
-  using (recipient_id <> (select auth.uid()));
+  using ((select public.is_member()) and recipient_id <> (select auth.uid()));
 
 -- Déclarer : en mon nom, pour quelqu'un d'autre que moi.
 create policy "extra_gifts_insert_self_not_for_me" on public.extra_gifts
   for insert to authenticated
   with check (
-    author_id = (select auth.uid())
+    (select public.is_member())
+    and author_id = (select auth.uid())
     and recipient_id <> (select auth.uid())
   );
 

@@ -172,6 +172,10 @@ form .actions .btn-secondary { margin-top: 1rem; }
 .person .extras .items { padding: 0; margin-bottom: 0.5rem; }
 .extra-form { width: 100%; margin-top: 0.5rem; }
 
+/* Choix du prénom (réclamation du Profil) */
+.claim-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.claim-list .btn { width: 100%; text-align: left; overflow-wrap: anywhere; }
+
 /* Écrans plus larges : actions à droite */
 @media (min-width: 36rem) {
   .item { flex-direction: row; align-items: center; justify-content: space-between; }

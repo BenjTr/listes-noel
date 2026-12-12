@@ -6,9 +6,11 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = (id) => document.getElementById(id);
 const loginView = $('login-view');
 const appView = $('app-view');
+const claimView = $('claim-view');
 const logoutBtn = $('logout');
 const statusEl = $('status');
 const loginForm = $('login-form');
+const signupForm = $('signup-form');
 const itemForm = $('item-form');
 const fields = itemForm.elements; // évite les conflits avec form.id / form.title
 
@@ -53,7 +55,8 @@ async function showSession(session) {
   if (userId === me && userId !== null) return;
   me = userId;
   loginView.hidden = !!me;
-  appView.hidden = !me;
+  appView.hidden = true;   // affiché par load() seulement si le compte a un Profil
+  claimView.hidden = true;
   logoutBtn.hidden = !me;
   if (me) await load();
 }
@@ -73,6 +76,34 @@ loginForm.addEventListener('submit', async (e) => {
   } else {
     loginForm.reset();
     say('');
+  }
+});
+
+signupForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const submit = signupForm.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  say('Création du compte…');
+  const { data, error } = await supabase.auth.signUp({
+    email: signupForm.elements.email.value.trim(),
+    password: signupForm.elements.password.value,
+  });
+  submit.disabled = false;
+  if (!error) {
+    signupForm.reset();
+    // Sans session : la confirmation par e-mail est encore activée côté Supabase.
+    say(data.session ? 'Compte créé.' : 'Compte créé. Confirmez votre e-mail puis connectez-vous.');
+  } else if (error.code === 'user_already_exists' || /already registered/i.test(error.message)) {
+    say('Un compte existe déjà avec cet e-mail : connectez-vous.');
+  } else if (error.code === 'weak_password') {
+    say('Mot de passe trop court : 6 caractères minimum.');
+  } else if (error.code === 'signup_disabled') {
+    say('La création de compte est fermée pour l\'instant.');
+  } else if (error.status === 500 || /database error/i.test(error.message)) {
+    // La base refuse tout e-mail absent des E-mails autorisés.
+    say('Création du compte refusée : cet e-mail n\'est pas autorisé. Demandez à l\'organisateur de l\'ajouter.');
+  } else {
+    say('Création du compte impossible. Réessayez.');
   }
 });
 
@@ -97,6 +128,15 @@ async function load() {
     say('Erreur de chargement. Réessayez dans un instant.');
     return;
   }
+
+  // Pas de Profil : la base ne renvoie aucune Liste ; on propose les Profils libres.
+  if (!profiles.data.some((p) => p.id === me)) {
+    appView.hidden = true;
+    await showClaim();
+    return;
+  }
+  claimView.hidden = true;
+  appView.hidden = false;
 
   const names = new Map(profiles.data.map((p) => [p.id, p.display_name]));
   const reservedBy = new Map(reservations.data.map((r) => [r.item_id, r.reserved_by]));
@@ -234,6 +274,34 @@ async function removeExtra(gift) {
   const { error } = await supabase.from('extra_gifts').delete()
     .eq('id', gift.id).eq('author_id', me);
   say(error ? 'Impossible d\'annuler. Réessayez.' : 'Cadeau hors liste annulé.');
+  await load();
+}
+
+// ---------- Réclamer son Profil ----------
+
+async function showClaim() {
+  const { data, error } = await supabase.from('family_members').select('id, display_name').order('display_name');
+  if (error) {
+    say('Erreur de chargement. Réessayez dans un instant.');
+    return;
+  }
+  const list = $('claim-list');
+  list.replaceChildren();
+  if (!data.length) {
+    list.append(el('li', { className: 'empty', textContent: 'Aucun prénom disponible. Prévenez l\'organisateur.' }));
+  }
+  for (const member of data) {
+    list.append(el('li', {}, button(member.display_name, () => claim(member))));
+  }
+  claimView.hidden = false;
+}
+
+async function claim(member) {
+  if (!confirm(`Êtes-vous sûr d'être ${member.display_name} ?`)) return;
+  const { error } = await supabase.rpc('claim_member', { member_id: member.id });
+  // P0001 : refus explicite de la base (prénom déjà pris, compte qui a déjà un Profil).
+  if (error) say(error.code === 'P0001' ? error.message : 'Impossible de choisir ce prénom. Réessayez.');
+  else say(`Bienvenue, ${member.display_name} !`);
   await load();
 }
 

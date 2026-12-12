@@ -13,7 +13,7 @@ Fichiers :
 - `config.js` : URL et clé du projet Supabase (à remplir)
 - `supabase/schema.sql` : tables et règles de sécurité
 - `supabase/migrations/` : mises à jour à appliquer à une base déjà installée
-- `supabase/test_rls.sql` : vérification de la règle du secret
+- `supabase/test_rls.sql` : vérification de la règle du secret et de l'accès réservé à la famille
 
 ## Mise en place (une seule fois)
 
@@ -30,31 +30,64 @@ Fichiers :
 **Base déjà installée avec une ancienne version de `schema.sql`** (sans la table
 `extra_gifts`) : n'exécutez pas `schema.sql` à nouveau ; collez plutôt
 `supabase/migrations/001_cadeaux_hors_liste.sql` dans **SQL Editor** et cliquez **Run**
-(une seule fois suffit ; la relancer ne casse rien). Puis refaites l'étape 5.
+(une seule fois suffit ; la relancer ne casse rien), puis la migration 002 (étape 3).
+Puis refaites l'étape 5.
 
-### 3. Fermer les inscriptions publiques
+### 3. Mettre à jour une base déjà installée (migration 002)
 
-**Authentication** > **Sign In / Providers** (ou **Settings**) :
+**Base installée avant la réclamation des Profils** (profil créé automatiquement à chaque
+compte) : collez `supabase/migrations/002_reclamation_profil.sql` dans **SQL Editor** et
+cliquez **Run** (après la 001 si besoin ; la relancer ne casse rien). Les profils déjà
+existants deviennent des Profils déjà réclamés. Une nouvelle installation n'en a pas besoin.
 
-- désactivez **Allow new users to sign up** ;
+### 4. Saisir les Profils et les E-mails autorisés
+
+Uniquement dans **SQL Editor**, jamais dans un fichier du dépôt (données personnelles).
+Remplacez les exemples ci-dessous par les vrais prénoms et e-mails :
+
+```sql
+insert into public.family_members (display_name) values
+  ('PRENOM_1'), ('PRENOM_2'), ('PRENOM_3'), ('PRENOM_4'),
+  ('PRENOM_5'), ('PRENOM_6'), ('PRENOM_7'), ('PRENOM_8');
+
+insert into public.allowed_emails (email) values
+  ('email1@example.com'), ('email2@example.com'), ('email3@example.com'), ('email4@example.com'),
+  ('email5@example.com'), ('email6@example.com'), ('email7@example.com'), ('email8@example.com');
+```
+
+Puis **Authentication** > **Sign In / Providers** (ou **Settings**) :
+
+- activez **Allow new users to sign up** (`disable_signup = false`) : seule une adresse
+  de `allowed_emails` peut créer un compte, la base refuse les autres ;
+- désactivez **Confirm email** (`mailer_autoconfirm = true`) : l'envoi d'e-mails intégré
+  à Supabase est très limité ; la liste des e-mails autorisés suffit à filtrer ;
 - laissez le fournisseur **Email** activé (connexion par e-mail + mot de passe).
 
-### 4. Créer le compte de chaque membre de la famille
+Chacun crée ensuite son compte sur le site (**Créer mon compte**), puis choisit son prénom
+dans la liste des Profils libres. Ce choix est verrouillé sur son compte.
+(La création d'un compte depuis **Authentication** > **Users** est aussi soumise à la liste.)
 
-Pour chaque personne : **Authentication** > **Users** > **Add user** > **Create new user** :
+**Corriger un Profil mal réclamé** (SQL Editor) : libérer le prénom, puis la personne
+se reconnecte et choisit le bon. Attention : supprimer le profil supprime aussi la liste,
+les réservations et les cadeaux hors liste de ce compte.
 
-- e-mail + mot de passe, cochez **Auto Confirm User** ;
-- transmettez-lui son e-mail et son mot de passe.
+```sql
+begin;
+delete from public.profiles
+where id = (select claimed_by from public.family_members where display_name = 'PRENOM');
+update public.family_members set claimed_by = null where display_name = 'PRENOM';
+commit;
+```
 
-Un profil est créé automatiquement, avec comme nom affiché la partie de l'e-mail avant le `@`.
-Pour le corriger : **Table Editor** > `profiles` > modifiez `display_name` (ex. « Mamie »).
+Pour simplement corriger l'orthographe d'un prénom, modifiez `display_name` dans
+`family_members` **et** dans `profiles`.
 
 ### 5. Vérifier la règle du secret (recommandé)
 
 **SQL Editor** > collez `supabase/test_rls.sql` > **Run**.
-Le résultat doit être `TOUS LES TESTS RLS SONT OK`. Le test vérifie les réservations et les
-cadeaux hors liste ; il crée trois comptes fictifs dans
-une transaction annulée : rien n'est conservé.
+Le résultat doit être `TOUS LES TESTS RLS SONT OK`. Le test vérifie les réservations, les
+cadeaux hors liste, les e-mails autorisés et la réclamation des Profils ; il crée des comptes,
+prénoms et e-mails fictifs dans une transaction annulée : rien n'est conservé.
 
 ### 6. Renseigner la configuration du site
 

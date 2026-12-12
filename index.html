@@ -29,7 +29,25 @@
 
         <button type="submit" class="btn btn-primary">Se connecter</button>
       </form>
-      <p class="hint">Pas de compte ? Demandez-le à l'organisateur de la famille.</p>
+
+      <h2 id="signup-title">Créer mon compte</h2>
+      <p class="hint">Seuls les e-mails ajoutés par l'organisateur de la famille peuvent créer un compte.</p>
+      <form id="signup-form" class="card" aria-labelledby="signup-title">
+        <label for="signup-email">E-mail</label>
+        <input id="signup-email" name="email" type="email" autocomplete="username" inputmode="email" required>
+
+        <label for="signup-password">Mot de passe <span class="optional">(6 caractères minimum)</span></label>
+        <input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="6" required>
+
+        <button type="submit" class="btn btn-primary">Créer mon compte</button>
+      </form>
+    </section>
+
+    <!-- Réclamer son Profil (compte sans Profil : aucune Liste visible) -->
+    <section id="claim-view" aria-labelledby="claim-title" hidden>
+      <h2 id="claim-title">Qui êtes-vous ?</h2>
+      <p class="hint">Choisissez votre prénom. Ce choix est définitif : en cas d'erreur, prévenez l'organisateur.</p>
+      <ul id="claim-list" class="claim-list"></ul>
     </section>
 
     <!-- Application -->
