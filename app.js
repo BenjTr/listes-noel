@@ -12,6 +12,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = (id) => document.getElementById(id);
 const loginView = $('login-view');
 const appView = $('app-view');
+const tabbar = $('tabbar');
 const claimView = $('claim-view');
 const logoutBtn = $('logout');
 const statusEl = $('status');
@@ -26,6 +27,7 @@ const fields = itemForm.elements; // évite les conflits avec form.id / form.tit
 
 let me = null; // id de l'utilisateur connecté
 let recovering = false; // retour par un lien de réinitialisation : nouveau mot de passe à choisir
+let personToOpen = null; // liste à déplier en arrivant sur « Famille » depuis l'accueil
 
 function say(message) {
   statusEl.textContent = message;
@@ -54,6 +56,58 @@ function safeUrl(value) {
   }
 }
 
+// ---------- Navigation : #accueil, #ma-liste, #famille ----------
+// Routage par l'ancre de l'adresse : fonctionne sur GitHub Pages sans configuration.
+
+const ROUTES = ['accueil', 'ma-liste', 'famille'];
+const DEFAULT_ROUTE = 'accueil';
+
+function currentRoute() {
+  const hash = location.hash.slice(1);
+  return ROUTES.includes(hash) ? hash : null;
+}
+
+// L'application (et sa navigation) n'apparaît qu'une fois le Profil réclamé.
+function setAppVisible(visible) {
+  appView.hidden = !visible;
+  tabbar.hidden = !visible;
+}
+
+function showRoute(route, { moveFocus = false } = {}) {
+  for (const view of appView.querySelectorAll('[data-view]')) {
+    view.hidden = view.dataset.view !== route;
+  }
+  for (const link of tabbar.querySelectorAll('a[data-route]')) {
+    if (link.dataset.route === route) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  if (route === 'famille' && personToOpen) {
+    const details = [...$('family-lists').querySelectorAll('details')].find((d) => d.dataset.person === personToOpen);
+    personToOpen = null;
+    if (details) {
+      details.open = true;
+      details.querySelector('summary').focus();
+      details.scrollIntoView({ block: 'start' });
+      return;
+    }
+  }
+  if (moveFocus) {
+    window.scrollTo(0, 0);
+    appView.querySelector(`[data-view="${route}"] h2`).focus({ preventScroll: true });
+  }
+}
+
+window.addEventListener('hashchange', () => {
+  // Une ancre qui n'est pas un écran (ex. lien d'évitement #main) ne change pas d'écran.
+  const route = currentRoute();
+  if (route && !appView.hidden) showRoute(route, { moveFocus: true });
+});
+
+function goTo(route) {
+  if (currentRoute() === route) showRoute(route, { moveFocus: true });
+  else location.hash = route;
+}
+
 // ---------- Authentification ----------
 
 supabase.auth.onAuthStateChange((event, session) => {
@@ -69,13 +123,14 @@ async function showSession(session) {
   if (recovering) {
     // Rien d'autre tant que le nouveau mot de passe n'est pas choisi.
     me = null;
-    loginView.hidden = appView.hidden = claimView.hidden = logoutBtn.hidden = true;
+    loginView.hidden = claimView.hidden = logoutBtn.hidden = true;
+    setAppVisible(false);
     return;
   }
   if (userId === me && userId !== null) return;
   me = userId;
   loginView.hidden = !!me;
-  appView.hidden = true;   // affiché par load() seulement si le compte a un Profil
+  setAppVisible(false);    // affiché par load() seulement si le compte a un Profil
   claimView.hidden = true;
   logoutBtn.hidden = !me;
   if (me) await load();
@@ -194,6 +249,8 @@ passwordForm.addEventListener('submit', async (e) => {
 
 logoutBtn.addEventListener('click', async () => {
   await supabase.auth.signOut();
+  // À la prochaine connexion, on repart de l'accueil.
+  history.replaceState(null, '', location.pathname + location.search);
   say('Vous êtes déconnecté.');
 });
 
@@ -217,18 +274,83 @@ async function load() {
 
   // Pas de Profil : la base ne renvoie aucune Liste ; on propose les Profils libres.
   if (!profiles.data.some((p) => p.id === me)) {
-    appView.hidden = true;
+    setAppVisible(false);
     await showClaim();
     return;
   }
   claimView.hidden = true;
-  appView.hidden = false;
 
   const names = new Map(profiles.data.map((p) => [p.id, p.display_name]));
   const reservedBy = new Map(reservations.data.map((r) => [r.item_id, r.reserved_by]));
+  const others = profiles.data.filter((p) => p.id !== me);
 
+  renderHome(others, items.data, reservedBy, extras.data);
   renderMine(items.data.filter((i) => i.owner_id === me));
-  renderFamily(profiles.data.filter((p) => p.id !== me), items.data, names, reservedBy, extras.data);
+  renderFamily(others, items.data, names, reservedBy, extras.data);
+
+  if (appView.hidden) {
+    // Première arrivée dans l'application : l'accueil, sauf lien direct vers un écran.
+    let route = currentRoute();
+    if (!route) {
+      route = DEFAULT_ROUTE;
+      history.replaceState(null, '', `${location.pathname}${location.search}#${route}`);
+    }
+    setAppVisible(true);
+    showRoute(route);
+  }
+}
+
+const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+
+// Accueil : ce que JE prévois d'offrir, regroupé par destinataire.
+// N'utilise que mes Réservations et mes Cadeaux hors liste pour les autres :
+// rien sur ma propre Liste (la base ne le renvoie d'ailleurs jamais, INV-1).
+function renderHome(people, items, reservedBy, extras) {
+  const container = $('home-list');
+  container.replaceChildren();
+  let total = 0;
+  let recipients = 0;
+  for (const person of people) {
+    const reserved = items.filter((i) => i.owner_id === person.id && reservedBy.get(i.id) === me);
+    const gifts = extras.filter((g) => g.recipient_id === person.id && g.author_id === me);
+    const count = reserved.length + gifts.length;
+    if (!count) continue;
+    total += count;
+    recipients += 1;
+
+    const list = el('ul', { className: 'items' });
+    for (const item of reserved) {
+      list.append(el('li', { className: 'item' },
+        el('span', { className: 'tag', textContent: 'Sur sa liste' }),
+        itemDetails(item)));
+    }
+    for (const gift of gifts) {
+      list.append(el('li', { className: 'item' },
+        el('span', { className: 'tag tag-extra', textContent: 'Hors liste' }),
+        el('div', { className: 'item-details' },
+          el('span', { className: gift.note ? 'item-title' : 'item-note', textContent: gift.note || 'Cadeau surprise, sans note' }))));
+    }
+    container.append(el('article', { className: 'card person-gifts' },
+      el('header', { className: 'person-gifts-head' },
+        el('h3', { textContent: person.display_name }),
+        el('span', { className: 'count', textContent: plural(count, 'cadeau', 'cadeaux') })),
+      list,
+      button(`Voir la liste de ${person.display_name}`, () => {
+        personToOpen = person.id;
+        goTo('famille');
+      }, 'btn btn-link')));
+  }
+
+  const summary = $('home-summary');
+  if (!total) {
+    summary.textContent = '';
+    container.append(el('div', { className: 'card empty-state' },
+      el('p', { className: 'empty-title', textContent: 'Vous n\'avez encore rien prévu.' }),
+      el('p', { className: 'hint', textContent: 'Ouvrez la liste d\'un proche et choisissez « Je m\'en occupe », ou prévoyez un cadeau hors liste.' }),
+      button('Voir les listes de la famille', () => goTo('famille'), 'btn btn-primary')));
+    return;
+  }
+  summary.textContent = `${plural(total, 'cadeau prévu', 'cadeaux prévus')} pour ${plural(recipients, 'personne', 'personnes')}.`;
 }
 
 function itemDetails(item) {
@@ -279,11 +401,11 @@ function renderFamily(people, items, names, reservedBy, extras) {
         action = button('Je m\'en occupe', () => reserve(item), 'btn btn-primary', `Je m'en occupe : « ${item.title} »`);
       } else if (by === me) {
         action = el('div', { className: 'actions' },
-          el('span', { className: 'badge badge-mine', textContent: 'Réservé par vous' }),
+          el('span', { className: 'badge badge-mine', textContent: 'Pris par vous' }),
           button('Annuler', () => unreserve(item), undefined, `Annuler ma réservation : « ${item.title} »`),
         );
       } else {
-        action = el('span', { className: 'badge', textContent: `Réservé par ${names.get(by) ?? 'quelqu\'un'}` });
+        action = el('span', { className: 'badge', textContent: `Pris par ${names.get(by) ?? 'quelqu\'un'}` });
       }
       list.append(el('li', { className: 'item' + (by ? ' is-reserved' : '') }, itemDetails(item), action));
     }

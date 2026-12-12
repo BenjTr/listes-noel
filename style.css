@@ -1,188 +1,461 @@
-/* Mobile d'abord, clair et lisible. Contrastes texte >= 4.5:1. */
+/* Listes de Noël — mobile d'abord, chaleureux et sobre.
+   Papier crème, vert sapin pour l'action, rouge airelle pour les touches festives.
+   Contrastes texte >= 4.5:1 ; contours de champs, indicateurs et focus >= 3:1. */
 :root {
   color-scheme: light;
-  --bg: #faf7f2;
-  --card: #ffffff;
-  --text: #1f2328;
-  --muted: #555d66;
-  --border: #d0d4d9;
-  --red: #a4161a;       /* sur blanc : ~7:1 */
-  --red-dark: #7d1013;
-  --green: #1b5e20;     /* sur blanc : ~7.8:1 */
-  --green-bg: #e7f3e8;
+  --bg: #f6f1e9;          /* papier crème */
+  --surface: #fffdf9;
+  --surface-2: #f1eadf;
+  --ink: #2b2420;         /* ~14:1 sur --bg */
+  --muted: #5e554c;       /* ~6.6:1 sur --bg */
+  --line: #e2d8c9;        /* séparateurs décoratifs */
+  --field: #8b7f72;       /* contour des champs, ~3.6:1 */
+  --pine: #1f5a3d;        /* action principale, ~8:1 sur blanc */
+  --pine-dark: #17462f;
+  --pine-soft: #e3efe7;
+  --berry: #9b2335;       /* festif + suppression, ~7.5:1 sur blanc */
+  --berry-soft: #f8e7e8;
+  --gold: #b07a1e;        /* ornement uniquement, jamais pour du texte */
   --focus: #0b57d0;
-  --radius: 10px;
+  --radius: 14px;
+  --radius-sm: 10px;
+  --shadow: 0 1px 2px rgb(43 36 32 / 0.06), 0 4px 14px rgb(43 36 32 / 0.05);
+  --tabbar-h: 4rem;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 100%;
   line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 
 body {
   margin: 0;
+  min-height: 100dvh;
   background: var(--bg);
-  color: var(--text);
+  color: var(--ink);
 }
 
-main {
-  max-width: 40rem;
-  margin: 0 auto;
-  padding: 0 1rem 3rem;
-}
+[hidden] { display: none !important; }
 
+/* ---------- Lien d'évitement ---------- */
+.skip-link {
+  position: absolute;
+  inset-inline-start: 0.75rem;
+  inset-block-start: -4rem;
+  z-index: 20;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+}
+.skip-link:focus { inset-block-start: 0.75rem; }
+
+/* ---------- En-tête ---------- */
 .site-header {
+  border-block-start: 4px solid var(--berry);
+  background: var(--bg);
+}
+.site-header-inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 0.75rem 1rem;
-  background: var(--red);
-  color: #fff;
+  gap: 0.75rem;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 0.75rem 1rem 0.5rem;
 }
-.site-header h1 { margin: 0; font-size: 1.35rem; }
-.site-header .btn-secondary { background: #fff; }
+.site-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+.site-mark { color: var(--gold); font-size: 0.85em; }
+.site-title, .site-header .btn { white-space: nowrap; }
+@media (max-width: 24rem) { .site-title { font-size: 1.3rem; } }
 
-h2 { font-size: 1.25rem; margin: 1.75rem 0 0.5rem; }
-h3 { font-size: 1.1rem; margin: 0 0 0.5rem; }
+/* ---------- Mise en page ---------- */
+main {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 0 1rem 3rem;
+}
+/* Place pour la barre d'onglets fixée en bas (téléphone). */
+body:has(.tabbar:not([hidden])) main {
+  padding-block-end: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 2rem);
+}
+
+.auth { max-width: 30rem; margin-inline: auto; }
+
+h2 {
+  font-family: var(--serif);
+  font-size: 1.6rem;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  margin: 1.25rem 0 0.5rem;
+  text-wrap: balance;
+}
+h2:focus { outline: none; }
+h2:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; border-radius: 4px; }
+.auth h2 + .card, .auth h2 + .hint { margin-top: 0.75rem; }
+h3 { font-size: 1.1rem; margin: 0 0 0.5rem; line-height: 1.3; }
 
 .hint, .optional { color: var(--muted); }
-.hint { margin: 0 0 1rem; }
+.hint { margin: 0 0 1rem; text-wrap: pretty; }
 .optional { font-weight: normal; }
 
 .status {
-  max-width: 40rem;
-  margin: 0.75rem auto 0;
+  max-width: 44rem;
+  margin: 0 auto;
   padding: 0 1rem;
   font-weight: 600;
   min-height: 1.5em;
+  color: var(--pine-dark);
 }
+.status:empty { min-height: 0.5rem; }
 
 .card {
-  background: var(--card);
-  border: 1px solid var(--border);
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
+  box-shadow: var(--shadow);
   padding: 1rem;
   margin-bottom: 1rem;
 }
+.notice { border-color: var(--berry); }
+.notice p { margin: 0 0 0.75rem; font-weight: 600; }
 
-/* Formulaires */
+/* ---------- Formulaires ---------- */
 form label {
   display: block;
   font-weight: 600;
-  margin: 0.75rem 0 0.25rem;
+  margin: 0.9rem 0 0.3rem;
 }
 form label:first-of-type { margin-top: 0; }
+form h3 + input[type="hidden"] + label { margin-top: 0.75rem; }
 
 input {
   width: 100%;
-  min-height: 44px;
-  padding: 0.5rem 0.75rem;
+  min-height: 48px;
+  padding: 0.55rem 0.8rem;
   font: inherit;               /* >= 16px : pas de zoom auto sur iOS */
   color: inherit;
   background: #fff;
-  border: 1px solid #8a9199;   /* contraste du contour >= 3:1 */
-  border-radius: 6px;
+  border: 1px solid var(--field);
+  border-radius: var(--radius-sm);
 }
+input:focus-visible { border-color: var(--focus); }
+input::placeholder { color: #857a6e; }
 
-/* Boutons : cibles tactiles >= 44px */
+/* ---------- Boutons : cibles tactiles >= 44px ---------- */
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
   min-height: 44px;
-  padding: 0.5rem 1rem;
+  padding: 0.5rem 1.1rem;
   font: inherit;
   font-weight: 600;
-  border-radius: 6px;
+  line-height: 1.25;
+  text-align: center;
+  border-radius: 999px;
   border: 2px solid transparent;
   cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+  -webkit-tap-highlight-color: transparent;
 }
-.btn-primary { background: var(--green); color: #fff; }
-.btn-primary:hover { background: #134718; }
-.btn-secondary { background: #fff; color: var(--text); border-color: #8a9199; }
-.btn-secondary:hover { background: #f0f2f4; }
-.btn-danger { background: #fff; color: var(--red); border-color: var(--red); }
-.btn-danger:hover { background: #fbeaea; color: var(--red-dark); }
+@media (prefers-reduced-motion: no-preference) {
+  .btn { transition: background-color 0.15s, border-color 0.15s, color 0.15s, translate 0.15s; }
+  .btn:not(:disabled):hover { translate: 0 -1px; }
+  .btn:not(:disabled):active { translate: 0 1px; }
+}
+.btn-primary { background: var(--pine); color: #fff; }
+.btn-primary:hover { background: var(--pine-dark); }
+.btn-secondary { background: var(--surface); color: var(--ink); border-color: var(--field); }
+.btn-secondary:hover { background: var(--surface-2); }
+.btn-danger { background: var(--surface); color: var(--berry); border-color: var(--berry); }
+.btn-danger:hover { background: var(--berry-soft); }
+.btn-link {
+  text-align: start;
+  background: transparent;
+  color: var(--pine);
+  padding-inline: 0.5rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.btn-link:hover { background: var(--pine-soft); }
+.btn-quiet { background: transparent; color: var(--ink); border-color: var(--line); font-size: 0.95rem; }
+.btn-quiet:hover { background: var(--surface-2); border-color: var(--field); }
 .btn:disabled { opacity: 0.6; cursor: wait; }
 
-form .btn-primary { margin-top: 1rem; }
-form .actions .btn-secondary { margin-top: 1rem; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+form .actions { margin-top: 1.25rem; }
 
 :focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 
-/* Listes de cadeaux */
-.items {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+/* ---------- Barre d'onglets ---------- */
+.tabbar {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: 10;
+  background: var(--surface);
+  border-block-start: 1px solid var(--line);
+  box-shadow: 0 -4px 16px rgb(43 36 32 / 0.06);
+  padding-block-end: env(safe-area-inset-bottom, 0px);
 }
+.tabbar ul {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+}
+.tabbar a {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-height: var(--tabbar-h);
+  padding: 0.4rem 0.25rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.tabbar a:focus-visible { outline-offset: -4px; border-radius: var(--radius-sm); }
+.tabbar svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tabbar a:hover { color: var(--ink); }
+/* Onglet courant : couleur + trait + graisse (pas la couleur seule). */
+.tabbar a[aria-current="page"] { color: var(--pine); font-weight: 700; }
+.tabbar a[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 28%;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: var(--pine);
+}
+.tabbar a[aria-current="page"] svg { stroke-width: 2.3; }
+
+/* Grand écran : la navigation passe sous l'en-tête. */
+@media (min-width: 48rem) {
+  .tabbar {
+    position: sticky;
+    inset-block: 0 auto;
+    box-shadow: none;
+    border-block: 1px solid var(--line);
+    background: rgb(246 241 233 / 0.94);
+    margin-block-end: 0.5rem;
+    padding: 0;
+  }
+  .tabbar ul { display: flex; gap: 0.25rem; padding-inline: 1rem; }
+  .tabbar a {
+    flex-direction: row;
+    gap: 0.5rem;
+    min-height: 3rem;
+    padding: 0.5rem 0.9rem;
+    font-size: 1rem;
+  }
+  .tabbar svg { width: 20px; height: 20px; }
+  .tabbar a[aria-current="page"]::before {
+    inset-block: auto 0;
+    inset-inline: 0.75rem;
+    border-radius: 3px 3px 0 0;
+  }
+  body:has(.tabbar:not([hidden])) main { padding-block-end: 3rem; }
+}
+
+/* ---------- Listes de cadeaux ---------- */
+.items { list-style: none; margin: 0; padding: 0; }
 
 .item {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  padding: 0.75rem 0;
-  border-top: 1px solid var(--border);
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--line);
 }
-#my-items .item {
-  background: var(--card);
-  border: 1px solid var(--border);
+.items:not(.items-cards) > .item:first-child { border-top: 0; }
+
+/* Ma liste : chaque idée dans sa propre carte. */
+.items-cards .item {
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 0.75rem 1rem;
-  margin-bottom: 0.5rem;
+  box-shadow: var(--shadow);
+  padding: 0.85rem 1rem;
+  margin-bottom: 0.6rem;
 }
 
-.item-details { display: flex; flex-direction: column; gap: 0.15rem; overflow-wrap: anywhere; }
+.item-details { display: flex; flex-direction: column; gap: 0.15rem; overflow-wrap: anywhere; min-width: 0; }
 .item-title { font-weight: 600; }
 .item-note { color: var(--muted); }
-.item a { color: var(--focus); padding: 0.25rem 0; }
+.item a {
+  align-self: flex-start;
+  color: var(--pine);
+  font-weight: 600;
+  text-underline-offset: 0.2em;
+  padding: 0.6rem 0;     /* cible tactile confortable */
+  margin: -0.35rem 0;
+}
+.item a:hover { color: var(--pine-dark); }
 .is-reserved .item-title { color: var(--muted); }
-
-.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 
 .badge {
   align-self: flex-start;
   overflow-wrap: anywhere;
-  padding: 0.25rem 0.6rem;
+  padding: 0.3rem 0.75rem;
   border-radius: 999px;
-  background: #eef0f2;
-  color: var(--text);
+  background: var(--surface-2);
+  color: var(--ink);
   font-size: 0.95rem;
+  font-weight: 600;
 }
-.badge-mine { background: var(--green-bg); color: var(--green); font-weight: 600; }
+.badge-mine { background: var(--pine-soft); color: var(--pine-dark); }
 
 .empty { color: var(--muted); padding: 0.5rem 0; }
 
-/* Liste de chaque personne, repliable */
-.person { padding: 0; }
-.person summary {
-  min-height: 44px;
-  overflow-wrap: anywhere;
-  padding: 0.75rem 1rem;
-  font-weight: 600;
-  font-size: 1.1rem;
-  cursor: pointer;
+/* ---------- Accueil : mes cadeaux à offrir ---------- */
+.person-gifts { padding-block-end: 0.5rem; }
+.person-gifts-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-block-end: 0.5rem;
+  border-block-end: 1px solid var(--line);
 }
+.person-gifts-head h3 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.3rem;
+  overflow-wrap: anywhere;
+}
+.count {
+  flex-shrink: 0;
+  padding: 0.15rem 0.65rem;
+  border-radius: 999px;
+  background: var(--pine-soft);
+  color: var(--pine-dark);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.person-gifts .item { gap: 0.3rem; }
+.person-gifts > .btn-link { margin-inline-start: -0.5rem; }
+
+.tag {
+  align-self: flex-start;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--pine-dark);
+}
+.tag-extra { color: var(--berry); }
+
+.empty-state { text-align: center; padding: 2rem 1.25rem; }
+.empty-state::before {
+  content: "✶";
+  display: block;
+  color: var(--gold);
+  font-size: 1.75rem;
+  line-height: 1;
+  margin-bottom: 0.75rem;
+}
+.empty-title { font-family: var(--serif); font-size: 1.25rem; font-weight: 700; margin: 0 0 0.35rem; }
+.empty-state .hint { max-width: 24rem; margin: 0 auto 1.25rem; }
+
+/* ---------- Famille : liste de chaque personne, repliable ---------- */
+.person { padding: 0; overflow: hidden; }
+.person summary {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 56px;
+  padding: 0.75rem 1rem;
+  overflow-wrap: anywhere;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 1.2rem;
+  cursor: pointer;
+  list-style: none;
+}
+.person summary::-webkit-details-marker { display: none; }
+.person summary::after {
+  content: "";
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-inline-end: 2px solid var(--muted);
+  border-block-end: 2px solid var(--muted);
+  rotate: 45deg;
+  translate: 0 -0.15rem;
+}
+.person[open] summary::after { rotate: 225deg; translate: 0 0.15rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .person summary::after { transition: rotate 0.2s, translate 0.2s; }
+}
+.person summary:hover { background: var(--surface-2); }
+.person summary:focus-visible { outline-offset: -3px; border-radius: var(--radius); }
+.person[open] summary { border-block-end: 1px solid var(--line); }
 .person .items { padding: 0 1rem 0.5rem; }
 
 /* Cadeaux hors liste, en bas de la liste de chaque personne */
-.extras { padding: 0.75rem 1rem 1rem; border-top: 1px solid var(--border); }
-.extras h3 { font-size: 1rem; }
+.extras { padding: 0.85rem 1rem 1rem; border-top: 1px dashed var(--line); background: #fcf8f2; }
+.extras h3 {
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--berry);
+}
 .person .extras .items { padding: 0; margin-bottom: 0.5rem; }
 .extra-form { width: 100%; margin-top: 0.5rem; }
 
-/* Lien de réinitialisation expiré */
-#link-expired p { margin: 0 0 0.75rem; font-weight: 600; }
-
-/* Choix du prénom (réclamation du Profil) */
+/* ---------- Choix du prénom (réclamation du Profil) ---------- */
 .claim-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
-.claim-list .btn { width: 100%; text-align: left; overflow-wrap: anywhere; }
-
-/* Écrans plus larges : actions à droite */
-@media (min-width: 36rem) {
-  .item { flex-direction: row; align-items: center; justify-content: space-between; }
-  #family-lists .item > .btn, #family-lists .item > .badge { align-self: center; flex-shrink: 0; }
+.claim-list .btn {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 52px;
+  border-radius: var(--radius);
+  text-align: start;
+  overflow-wrap: anywhere;
+  font-size: 1.05rem;
 }
 
-[hidden] { display: none !important; }
+/* ---------- Écrans plus larges : actions à droite ---------- */
+@media (min-width: 36rem) {
+  .item { flex-direction: row; align-items: center; justify-content: space-between; }
+  .item > .actions { flex-shrink: 0; justify-content: flex-end; }
+  #family-lists .item > .btn, #family-lists .item > .badge { align-self: center; flex-shrink: 0; }
+  .person-gifts .item { flex-direction: column; align-items: stretch; }
+}
+
+/* ---------- Couleurs forcées (Windows contraste élevé) ---------- */
+@media (forced-colors: active) {
+  .tabbar a[aria-current="page"]::before { background: Highlight; }
+  .btn { border-color: ButtonText; }
+}

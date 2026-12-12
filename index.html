@@ -2,25 +2,55 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f6f1e9">
   <title>Listes de Noël</title>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
+  <a class="skip-link" href="#main">Aller au contenu</a>
+
   <header class="site-header">
-    <h1>Listes de Noël</h1>
-    <button type="button" id="logout" class="btn btn-secondary" hidden>Se déconnecter</button>
+    <div class="site-header-inner">
+      <h1 class="site-title"><span class="site-mark" aria-hidden="true">✶</span> Listes de Noël</h1>
+      <button type="button" id="logout" class="btn btn-quiet" hidden>Se déconnecter</button>
+    </div>
   </header>
+
+  <!-- Navigation : visible seulement quand un Profil est réclamé.
+       En bas de l'écran sur téléphone, sous l'en-tête sur grand écran. -->
+  <nav id="tabbar" class="tabbar" aria-label="Navigation principale" hidden>
+    <ul>
+      <li>
+        <a href="#accueil" data-route="accueil">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24"><path d="M4 11h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9Zm-1-4h18v4H3V7Zm9 0v14M12 7c-1.5-3-5-3.5-5-1.2C7 7 9.5 7 12 7Zm0 0c1.5-3 5-3.5 5-1.2C17 7 14.5 7 12 7Z"/></svg>
+          <span>Accueil</span>
+        </a>
+      </li>
+      <li>
+        <a href="#ma-liste" data-route="ma-liste">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>
+          <span>Ma liste</span>
+        </a>
+      </li>
+      <li>
+        <a href="#famille" data-route="famille">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6 9c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5m2 3.4c1.8.9 3 2.9 3 5.6"/></svg>
+          <span>Famille</span>
+        </a>
+      </li>
+    </ul>
+  </nav>
 
   <p id="status" class="status" role="status" aria-live="polite"></p>
 
-  <main>
+  <main id="main">
     <!-- Connexion -->
-    <section id="login-view" aria-labelledby="login-title" hidden>
+    <section id="login-view" class="auth" aria-labelledby="login-title" hidden>
       <h2 id="login-title">Connexion</h2>
-      <div id="link-expired" class="card" hidden>
+      <div id="link-expired" class="card notice" hidden>
         <p>Ce lien a expiré ou a déjà servi.</p>
         <button type="button" id="link-expired-retry" class="btn btn-primary">Demander un nouveau lien</button>
       </div>
@@ -33,7 +63,7 @@
 
         <div class="actions">
           <button type="submit" class="btn btn-primary">Se connecter</button>
-          <button type="button" id="forgot-open" class="btn btn-secondary">Mot de passe oublié ?</button>
+          <button type="button" id="forgot-open" class="btn btn-link">Mot de passe oublié ?</button>
         </div>
       </form>
 
@@ -58,12 +88,14 @@
         <label for="signup-password">Mot de passe <span class="optional">(6 caractères minimum)</span></label>
         <input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="6" required>
 
-        <button type="submit" class="btn btn-primary">Créer mon compte</button>
+        <div class="actions">
+          <button type="submit" class="btn btn-primary">Créer mon compte</button>
+        </div>
       </form>
     </section>
 
     <!-- Nouveau mot de passe (retour par le lien de l'e-mail) -->
-    <section id="reset-view" aria-labelledby="reset-title" hidden>
+    <section id="reset-view" class="auth" aria-labelledby="reset-title" hidden>
       <h2 id="reset-title">Choisissez un nouveau mot de passe</h2>
       <form id="reset-form" class="card">
         <label for="reset-password">Nouveau mot de passe <span class="optional">(6 caractères minimum)</span></label>
@@ -72,21 +104,29 @@
         <label for="reset-confirm">Confirmez le mot de passe</label>
         <input id="reset-confirm" name="confirm" type="password" autocomplete="new-password" minlength="6" required>
 
-        <button type="submit" class="btn btn-primary">Enregistrer le mot de passe</button>
+        <div class="actions">
+          <button type="submit" class="btn btn-primary">Enregistrer le mot de passe</button>
+        </div>
       </form>
     </section>
 
-    <!-- Réclamer son Profil (compte sans Profil : aucune Liste visible) -->
-    <section id="claim-view" aria-labelledby="claim-title" hidden>
+    <!-- Réclamer son Profil (compte sans Profil : aucune Liste visible, pas de navigation) -->
+    <section id="claim-view" class="auth" aria-labelledby="claim-title" hidden>
       <h2 id="claim-title">Qui êtes-vous ?</h2>
       <p class="hint">Choisissez votre prénom. Ce choix est définitif : en cas d'erreur, prévenez l'organisateur.</p>
       <ul id="claim-list" class="claim-list"></ul>
     </section>
 
-    <!-- Application -->
+    <!-- Application : trois écrans, un seul visible selon l'adresse (#accueil, #ma-liste, #famille) -->
     <div id="app-view" hidden>
-      <section aria-labelledby="mine-title">
-        <h2 id="mine-title">Ma liste</h2>
+      <section id="view-accueil" class="view" data-view="accueil" aria-labelledby="home-title">
+        <h2 id="home-title" tabindex="-1">Mes cadeaux à offrir</h2>
+        <p id="home-summary" class="hint"></p>
+        <div id="home-list"></div>
+      </section>
+
+      <section id="view-ma-liste" class="view" data-view="ma-liste" aria-labelledby="mine-title" hidden>
+        <h2 id="mine-title" tabindex="-1">Ma liste</h2>
         <p class="hint">Vous ne voyez jamais qui a réservé vos cadeaux : c'est une surprise !</p>
 
         <form id="item-form" class="card">
@@ -108,11 +148,12 @@
           </div>
         </form>
 
-        <ul id="my-items" class="items"></ul>
+        <ul id="my-items" class="items items-cards"></ul>
       </section>
 
-      <section aria-labelledby="family-title">
-        <h2 id="family-title">Les listes de la famille</h2>
+      <section id="view-famille" class="view" data-view="famille" aria-labelledby="family-title" hidden>
+        <h2 id="family-title" tabindex="-1">Les listes de la famille</h2>
+        <p class="hint">Ouvrez une liste pour réserver une idée ou prévoir un cadeau hors liste.</p>
         <div id="family-lists"></div>
       </section>
     </div>
