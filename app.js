@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=9'; // bumper ?v= à chaque déploiement (voir README)
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=10'; // bumper ?v= à chaque déploiement (voir README)
 
 // Lien de réinitialisation expiré ou déjà utilisé : Supabase renvoie une erreur dans l'URL.
 // Lue avant createClient, puis l'URL est nettoyée.
@@ -131,6 +131,43 @@ tabbar?.addEventListener('click', (e) => {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && me && !recovering && !appView.hidden) load();
 });
+
+// Tirer vers le bas en haut de page relit la base : l'appli installée n'a pas ce geste d'elle-même.
+const PULL = 70; // px de doigt pour déclencher
+const ptrLabel = el('span');
+const ptr = document.body.appendChild(el('div', { className: 'ptr' }, el('span', { className: 'ptr-icon', textContent: '↻' }), ptrLabel));
+ptr.setAttribute('aria-hidden', 'true'); // l'annonce passe par say()
+let pullStart = null;
+let pullDist = 0;
+function setPull(dist, state, label = '') {
+  pullDist = dist;
+  ptr.dataset.state = state;
+  ptr.style.setProperty('--pull', `${Math.min(dist / 2, PULL)}px`); // résistance : l'indicateur suit à mi-vitesse
+  ptrLabel.textContent = label;
+}
+addEventListener('touchstart', (e) => {
+  pullStart = !appView.hidden && scrollY <= 0 && e.touches.length === 1 && ptr.dataset.state !== 'busy'
+    && !e.target.closest?.('input, textarea, select, [contenteditable]') ? e.touches[0].clientY : null;
+}, { passive: true });
+addEventListener('touchmove', (e) => {
+  if (pullStart === null) return;
+  const d = Math.max(0, e.touches[0].clientY - pullStart);
+  if (d >= PULL) setPull(d, 'ready', 'Relâcher pour actualiser');
+  else setPull(d, d ? 'pull' : '', d ? 'Tirer pour actualiser' : '');
+}, { passive: true });
+async function endPull(e) {
+  if (pullStart === null) return;
+  pullStart = null;
+  if (pullDist < PULL || e.type === 'touchcancel') return setPull(0, '');
+  setPull(PULL, 'busy', 'Actualisation…');
+  say('Actualisation…');
+  try { await load(); } finally {
+    if (statusEl.textContent === 'Actualisation…') say('');
+    setPull(0, '');
+  }
+}
+addEventListener('touchend', endPull, { passive: true });
+addEventListener('touchcancel', endPull, { passive: true });
 
 function goTo(route) {
   if (currentRoute() === route) showRoute(route, { moveFocus: true });
