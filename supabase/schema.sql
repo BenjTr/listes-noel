@@ -23,6 +23,7 @@ create table public.items (
     'Maison & tech', 'Cuisine', 'Loisirs créatifs', 'Beauté & bien-être', 'Autre'
   )),
   image_path text check (image_path is null or char_length(image_path) <= 200),  -- photo (bucket item-images)
+  image_url text check (image_url is null or (image_url like 'https://%' and char_length(image_url) <= 1000)),  -- image du lien (fonction link-image)
   created_at timestamptz not null default now()
 );
 

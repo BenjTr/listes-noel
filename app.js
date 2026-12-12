@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=14'; // bumper ?v= à chaque déploiement (voir README)
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=15'; // bumper ?v= à chaque déploiement (voir README)
 
-const VERSION = 14; // doit être égal au ?v= d'index.html (voir README)
+const VERSION = 15; // doit être égal au ?v= d'index.html (voir README)
 let lastCheck = 0;
 // L'appli installée garde un vieil index.html en cache : on lit celui du serveur et on recharge s'il est plus récent.
 async function checkUpdate(force = false) {
@@ -337,7 +337,7 @@ const pending = new Set(); // idées dont la réservation / l'annulation est en 
 async function fetchAndRender() {
   const [profiles, items, reservations, extras, contributions] = await Promise.all([
     supabase.from('profiles').select('id, display_name').order('display_name'),
-    supabase.from('items').select('id, owner_id, title, url, note, price_eur, category, image_path').order('created_at'),
+    supabase.from('items').select('id, owner_id, title, url, note, price_eur, category, image_path, image_url').order('created_at'),
     // La base ne renvoie JAMAIS les réservations sur mes propres cadeaux, ni le nom
     // de l'auteur d'une réservation anonyme d'un autre (reserved_by = null).
     supabase.rpc('visible_reservations'),
@@ -524,15 +524,18 @@ const CATEGORY_ICONS = { 'Livres': '📚', 'Mangas & BD': '💬', 'Lego': '🧱'
 const imageUrl = (path) => supabase.storage.from('item-images').getPublicUrl(path).data.publicUrl;
 
 function itemThumb(item) {
-  if (!item.image_path) {
-    const tile = el('span', { className: 'thumb thumb-icon', textContent: CATEGORY_ICONS[item.category] ?? '🎁' });
-    tile.setAttribute('aria-hidden', 'true');
-    return tile;
-  }
-  const url = imageUrl(item.image_path);
-  // Agrandir = ouvrir la photo seule (800 px max) dans un nouvel onglet.
-  const link = el('a', { className: 'thumb', href: url, target: '_blank', rel: 'noopener' },
-    el('img', { src: url, alt: item.title, loading: 'lazy', decoding: 'async', width: 64, height: 64 }));
+  const tile = () => {
+    const t = el('span', { className: 'thumb thumb-icon', textContent: CATEGORY_ICONS[item.category] ?? '🎁' });
+    t.setAttribute('aria-hidden', 'true');
+    return t;
+  };
+  // Photo envoyée > image trouvée sur le lien (fonction link-image) > icône de la catégorie.
+  const url = item.image_path ? imageUrl(item.image_path) : item.image_url;
+  if (!url) return tile();
+  // Agrandir = ouvrir l'image seule dans un nouvel onglet.
+  const link = el('a', { className: 'thumb', href: url, target: '_blank', rel: 'noopener noreferrer' },
+    el('img', { src: url, alt: item.title, loading: 'lazy', decoding: 'async', width: 64, height: 64,
+      referrerPolicy: 'no-referrer', onerror: () => link.replaceWith(tile()) })); // image d'un autre site : peut disparaître
   link.setAttribute('aria-label', `Agrandir la photo : ${item.title}`);
   return link;
 }
@@ -863,9 +866,11 @@ async function saveItem(form, old) {
   } else if (fields.removeImage.checked) {
     row.image_path = null;
   }
-  const { error } = id
+  const urlChanged = row.url !== (old?.url ?? null);
+  if (urlChanged) row.image_url = null; // l'ancienne image ne correspond plus au lien
+  const { data, error } = id
     ? await supabase.from('items').update(row).eq('id', id)
-    : await supabase.from('items').insert(row);
+    : await supabase.from('items').insert(row).select('id').single();
   if (error) {
     if (row.image_path) supabase.storage.from('item-images').remove([row.image_path]); // pas d'orpheline
     say('Impossible d\'enregistrer. Réessayez.');
@@ -873,8 +878,22 @@ async function saveItem(form, old) {
   }
   // Ancienne photo remplacée ou retirée : on la supprime (sans bloquer si ça échoue).
   if (old?.image_path && 'image_path' in row) supabase.storage.from('item-images').remove([old.image_path]);
+  // Image du lien : cherchée après l'enregistrement, sans le bloquer ni échouer bruyamment.
+  const hasPhoto = 'image_path' in row ? row.image_path : old?.image_path;
+  if (row.url && !hasPhoto && (urlChanged || !old?.image_url)) linkImage(id ?? data.id, row.url);
   say(id ? 'Idée modifiée.' : 'Idée ajoutée.');
   return true;
+}
+
+async function linkImage(id, url) {
+  try {
+    const { data, error } = await supabase.functions.invoke('link-image', { body: { url } });
+    if (error || !data?.image) return;
+    const { error: e2 } = await supabase.from('items').update({ image_url: data.image }).eq('id', id).eq('url', url);
+    if (!e2) load();
+  } catch (e) {
+    console.error(e);
+  }
 }
 
 async function removeItem(item) {
