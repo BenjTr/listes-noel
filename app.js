@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=4'; // bumper ?v= à chaque déploiement (voir README)
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=5'; // bumper ?v= à chaque déploiement (voir README)
 
 // Lien de réinitialisation expiré ou déjà utilisé : Supabase renvoie une erreur dans l'URL.
 // Lue avant createClient, puis l'URL est nettoyée.
@@ -35,6 +35,17 @@ const ERROR_WORDS = /impossible|erreur|trop tard|refusée|incorrect|corresponden
 function say(message) {
   statusEl.textContent = message;
   statusEl.dataset.tone = !message ? '' : message.endsWith('…') ? 'busy' : ERROR_WORDS.test(message) ? 'error' : 'info';
+}
+
+// Échec de chargement : message + bouton « Réessayer » (le détail part dans la console, pas à l'écran).
+function sayRetry(message, error, retry) {
+  console.error(error);
+  say(message);
+  statusEl.append(' ', button('Réessayer', async () => {
+    say('Chargement…');
+    await retry();
+    if (statusEl.textContent === 'Chargement…') say('');
+  }));
 }
 
 function el(tag, props = {}, ...children) {
@@ -74,14 +85,14 @@ function currentRoute() {
 // L'application (et sa navigation) n'apparaît qu'une fois le Profil réclamé.
 function setAppVisible(visible) {
   appView.hidden = !visible;
-  tabbar.hidden = !visible;
+  if (tabbar) tabbar.hidden = !visible; // absent d'un vieil index.html en cache
 }
 
 function showRoute(route, { moveFocus = false } = {}) {
   for (const view of appView.querySelectorAll('[data-view]')) {
     view.hidden = view.dataset.view !== route;
   }
-  for (const link of tabbar.querySelectorAll('a[data-route]')) {
+  for (const link of tabbar?.querySelectorAll('a[data-route]') ?? []) {
     if (link.dataset.route === route) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
@@ -97,7 +108,7 @@ function showRoute(route, { moveFocus = false } = {}) {
   }
   if (moveFocus) {
     window.scrollTo(0, 0);
-    appView.querySelector(`[data-view="${route}"] h2`).focus({ preventScroll: true });
+    appView.querySelector(`[data-view="${route}"] h2`)?.focus({ preventScroll: true });
   }
 }
 
@@ -105,6 +116,8 @@ window.addEventListener('hashchange', () => {
   // Une ancre qui n'est pas un écran (ex. lien d'évitement #main) ne change pas d'écran.
   const route = currentRoute();
   if (route && !appView.hidden) showRoute(route, { moveFocus: true });
+  // Ancre vidée ('' ou '#') une fois connecté : retour à l'accueil.
+  else if (location.hash.length <= 1 && !appView.hidden) goTo(DEFAULT_ROUTE);
 });
 
 function goTo(route) {
@@ -272,7 +285,7 @@ async function load() {
   if (recovering) return; // un lien de réinitialisation est arrivé pendant le chargement
   const error = profiles.error || items.error || reservations.error || extras.error;
   if (error) {
-    say('Erreur de chargement. Réessayez dans un instant.');
+    sayRetry('Erreur de chargement.', error, load);
     return;
   }
 
@@ -288,9 +301,15 @@ async function load() {
   const reservedBy = new Map(reservations.data.map((r) => [r.item_id, r.reserved_by]));
   const others = profiles.data.filter((p) => p.id !== me);
 
-  renderHome(others, items.data, reservedBy, extras.data);
-  renderMine(items.data.filter((i) => i.owner_id === me));
-  renderFamily(others, items.data, names, reservedBy, extras.data);
+  try {
+    renderHome(others, items.data, reservedBy, extras.data);
+    renderMine(items.data.filter((i) => i.owner_id === me));
+    renderFamily(others, items.data, names, reservedBy, extras.data);
+  } catch (e) {
+    // Ex. vieil index.html en cache sans les blocs attendus : message plutôt qu'un écran vide.
+    sayRetry('Erreur d\'affichage. Rechargez la page.', e, () => location.reload());
+    return;
+  }
 
   if (appView.hidden) {
     // Première arrivée dans l'application : l'accueil, sauf lien direct vers un écran.
@@ -530,7 +549,7 @@ async function showClaim() {
   const { data, error } = await supabase.from('family_members').select('id, display_name').order('display_name');
   if (recovering) return;
   if (error) {
-    say('Erreur de chargement. Réessayez dans un instant.');
+    sayRetry('Erreur de chargement.', error, showClaim);
     return;
   }
   const list = $('claim-list');
