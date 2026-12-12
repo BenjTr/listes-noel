@@ -7,13 +7,15 @@
   <meta name="theme-color" content="#f9f7f5">
   <title>Listes de Noël</title>
   <link rel="icon" href="data:,">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <!-- Bumper ?v= à chaque déploiement (voir README) : évite un vieux style.css / app.js en cache. -->
   <!-- Police Poppins (design « Cafe », voir .claude/skills/cafe) ; repli système si indisponible. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&amp;display=swap">
-  <link rel="stylesheet" href="style.css?v=6">
-  <script type="module" src="app.js?v=6"></script>
+  <link rel="stylesheet" href="style.css?v=7">
+  <script type="module" src="app.js?v=7"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Aller au contenu</a>
@@ -114,9 +116,30 @@
     <div id="app-view" hidden>
       <section id="view-accueil" class="view" data-view="accueil" aria-labelledby="home-title">
         <h2 id="home-title" tabindex="-1">Mes cadeaux à offrir</h2>
+        <!-- Tuto d'installation : téléphone seulement, si l'appli n'est pas déjà installée (app.js). -->
+        <aside id="install-card" class="card install" aria-labelledby="install-title" tabindex="-1" hidden>
+          <h3 id="install-title">Installer l'appli sur votre téléphone</h3>
+          <ol id="install-ios" hidden>
+            <li>Dans Safari, touchez <strong>Partager</strong>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 15V3M8 7l4-4 4 4M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2"/></svg>
+              (carré avec une flèche).</li>
+            <li>Choisissez <strong>« Sur l'écran d'accueil »</strong>.</li>
+            <li>Touchez <strong>Ajouter</strong>.</li>
+          </ol>
+          <ol id="install-android" hidden>
+            <li>Dans Chrome, touchez le menu <strong>⋮</strong> en haut à droite.</li>
+            <li>Choisissez <strong>« Installer l'application »</strong> ou <strong>« Ajouter à l'écran d'accueil »</strong>.</li>
+            <li>Confirmez.</li>
+          </ol>
+          <div class="actions">
+            <button type="button" id="install-now" class="btn btn-primary" hidden>Installer</button>
+            <button type="button" id="install-later" class="btn btn-secondary">Plus tard</button>
+          </div>
+        </aside>
         <p id="home-summary" class="hint"></p>
         <p id="home-budget" class="budget" hidden></p>
         <div id="home-list"></div>
+        <button type="button" id="install-open" class="btn btn-link install-link" hidden>Installer l'appli sur le téléphone</button>
       </section>
 
       <section id="view-ma-liste" class="view" data-view="ma-liste" aria-labelledby="mine-title" hidden>

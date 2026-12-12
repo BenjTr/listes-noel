@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=6'; // bumper ?v= à chaque déploiement (voir README)
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=7'; // bumper ?v= à chaque déploiement (voir README)
 
 // Lien de réinitialisation expiré ou déjà utilisé : Supabase renvoie une erreur dans l'URL.
 // Lue avant createClient, puis l'URL est nettoyée.
@@ -431,7 +431,7 @@ function renderFamily(people, items, names, reservedBy, extras) {
       if (!r) {
         action = el('div', { className: 'actions' },
           button('Je m\'en occupe', () => reserve(item, false), 'btn btn-primary', `Je m'en occupe : « ${item.title} »`),
-          button('Je m\'en occupe (anonyme)', () => reserve(item, true), undefined,
+          button('Anonyme', () => reserve(item, true), undefined,
             `Je m'en occupe (anonyme) : « ${item.title} »`),
         );
       } else if (by === me) {
@@ -613,6 +613,51 @@ async function removeItem(item) {
   say(error ? 'Impossible de supprimer. Réessayez.' : 'Idée supprimée.');
   if (fields.id.value === String(item.id)) resetForm();
   await load();
+}
+
+// ---------- Installer l'appli (téléphone, pas déjà installée) ----------
+// Pas de service worker : Chrome et Safari installent sans (le site reste en ligne seulement).
+
+const installCard = $('install-card');
+const installOpen = $('install-open');
+let installPrompt = null; // évènement beforeinstallprompt d'Android Chrome, s'il a été reçu
+const installable = matchMedia('(pointer: coarse), (max-width: 36rem)').matches
+  && !matchMedia('(display-mode: standalone)').matches && navigator.standalone !== true;
+// iPadOS se présente comme un Mac : on le reconnaît à l'écran tactile.
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+function renderInstall() {
+  $('install-ios').hidden = !isIOS;
+  $('install-android').hidden = isIOS || !!installPrompt;
+  $('install-now').hidden = !installPrompt;
+}
+
+if (installable && installCard) {
+  renderInstall();
+  installOpen.hidden = false;
+  installCard.hidden = localStorage.getItem('install-later') === '1';
+  // Visible seulement dans l'application (#app-view), donc jamais sur l'écran de connexion.
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault(); // on propose notre bouton « Installer » à la place de la bannière
+    installPrompt = e;
+    renderInstall();
+  });
+  $('install-now').addEventListener('click', async () => {
+    installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    installPrompt = null; // utilisable une seule fois
+    if (outcome === 'accepted') installCard.hidden = installOpen.hidden = true;
+    else renderInstall();
+  });
+  $('install-later').addEventListener('click', () => {
+    localStorage.setItem('install-later', '1');
+    installCard.hidden = true;
+    installOpen.focus();
+  });
+  installOpen.addEventListener('click', () => {
+    installCard.hidden = false;
+    installCard.focus();
+  });
 }
 
 // ---------- Réservations ----------

@@ -305,20 +305,22 @@ form .field-row label { margin-top: var(--s-5); }
   .field-row { display: grid; grid-template-columns: 2fr 1fr; gap: 0 var(--s-4); }
 }
 
-/* ---------- Boutons : cibles tactiles >= 48px ---------- */
+/* ---------- Boutons : légers, cibles tactiles >= 40px ----------
+   Un seul bouton plein (primary) par carte ou formulaire ; le reste en contour ou en lien. */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--s-3);
-  min-height: 48px;
-  padding: var(--s-3) var(--s-6);
+  gap: var(--s-2);
+  min-height: 40px;
+  padding: var(--s-2) var(--s-5);
   font: inherit;
+  font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.25;
   text-align: center;
   border-radius: var(--radius-pill);
-  border: 2px solid transparent;
+  border: 1.5px solid transparent;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -327,7 +329,7 @@ form .field-row label { margin-top: var(--s-5); }
   .btn:not(:disabled):hover { translate: 0 -1px; }
   .btn:not(:disabled):active { translate: 0 1px; }
 }
-.btn-primary { background: var(--primary); color: #fff; box-shadow: 0 2px 0 rgb(62 43 30 / 0.25); }
+.btn-primary { background: var(--primary); color: #fff; }
 .btn-primary:hover { background: var(--primary-hover); }
 .btn-secondary { background: var(--card); color: var(--text); border-color: var(--field); }
 .btn-secondary:hover { background: var(--primary-soft); border-color: var(--primary); }
@@ -344,8 +346,7 @@ form .field-row label { margin-top: var(--s-5); }
 }
 .btn-link:hover { background: var(--primary-soft); }
 .btn-quiet {
-  min-height: 44px;
-  padding-inline: var(--s-5);
+  padding-inline: var(--s-4);
   background: transparent;
   color: var(--text);
   border-color: var(--secondary);
@@ -355,11 +356,10 @@ form .field-row label { margin-top: var(--s-5); }
 .btn:disabled { opacity: 0.6; cursor: progress; }
 
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
-form .actions { margin-top: var(--s-6); }
-/* Téléphone : bouton principal des formulaires sur toute la largeur. */
-@media (max-width: 35.99rem) {
-  form.card .actions > .btn-primary { flex: 1 1 100%; }
-}
+form .actions { margin-top: var(--s-5); }
+/* Actions d'une idée (Modifier, Je m'en occupe…) : compactes, sur une ligne à 360px. */
+.item .actions { gap: var(--s-2); }
+.item .actions .btn { padding-inline: var(--s-4); font-size: var(--fs-sm); }
 
 /* ---------- Barre d'onglets ---------- */
 .tabbar {
@@ -654,6 +654,22 @@ form .actions { margin-top: var(--s-6); }
 }
 .person .extras .items { padding: 0; margin-bottom: var(--s-3); }
 .extra-form { width: 100%; margin-top: var(--s-3); }
+
+/* ---------- Installer l'appli (tuto, téléphone) ---------- */
+.install { border-inline-start: 4px solid var(--gold); }
+.install ol { margin: 0 0 var(--s-4); padding-inline-start: 1.25rem; }
+.install li + li { margin-top: var(--s-1); }
+.install svg {
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.2em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.install-link { margin-top: var(--s-5); font-size: var(--fs-sm); }
 
 /* ---------- Choix du prénom (réclamation du Profil) ---------- */
 .claim-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); }
