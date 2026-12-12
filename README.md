@@ -3,6 +3,8 @@
 Petit site statique (HTML + CSS + JS, sans compilation) : chacun tient sa liste d'idées
 cadeaux, voit celles des autres et peut réserver un cadeau (« Je m'en occupe ») ou
 signaler un cadeau surprise qui n'est pas sur la liste (« cadeau hors liste »).
+Une réservation peut être anonyme (« Je m'en occupe (anonyme) ») : les autres voient
+« Pris » sans le nom, et c'est aussi la base qui cache ce nom.
 Le propriétaire d'une liste ne voit **jamais** qui a réservé ses cadeaux ni les cadeaux
 hors liste prévus pour lui : c'est garanti
 par la base de données (RLS Supabase), pas seulement par l'affichage.
@@ -41,7 +43,10 @@ cliquez **Run** (après la 001 si besoin ; la relancer ne casse rien). Les profi
 existants deviennent des Profils déjà réclamés. Une nouvelle installation n'en a pas besoin.
 
 Puis, pour le prix estimé et la catégorie des Idées, collez de même
-`supabase/migrations/003_prix_categorie.sql` (relançable sans dégât).
+`supabase/migrations/003_prix_categorie.sql` (relançable sans dégât), puis, pour la
+réservation anonyme, `supabase/migrations/004_reservation_anonyme.sql` (relançable aussi ;
+à appliquer **avant** de mettre en ligne la nouvelle version du site, qui lit les
+réservations par la fonction `visible_reservations()`).
 
 ### 4. Saisir les Profils et les E-mails autorisés
 
@@ -60,15 +65,18 @@ insert into public.allowed_emails (email) values
 
 Puis **Authentication** > **Sign In / Providers** (ou **Settings**) :
 
-- activez **Allow new users to sign up** (`disable_signup = false`) : seule une adresse
-  de `allowed_emails` peut créer un compte, la base refuse les autres ;
-- désactivez **Confirm email** (`mailer_autoconfirm = true`) : l'envoi d'e-mails intégré
-  à Supabase est très limité ; la liste des e-mails autorisés suffit à filtrer ;
+- désactivez **Allow new users to sign up** (`disable_signup = true`) : le site ne propose
+  pas de création de compte ;
 - laissez le fournisseur **Email** activé (connexion par e-mail + mot de passe).
 
-Chacun crée ensuite son compte sur le site (**Créer mon compte**), puis choisit son prénom
-dans la liste des Profils libres. Ce choix est verrouillé sur son compte.
-(La création d'un compte depuis **Authentication** > **Users** est aussi soumise à la liste.)
+L'organisateur crée ensuite les comptes : **Authentication** > **Users** > **Add user** >
+**Create new user**, avec l'e-mail de chacun, un mot de passe provisoire quelconque et
+**Auto Confirm User** coché. Seule une adresse de `allowed_emails` est acceptée, la base
+refuse les autres.
+
+La première fois, chacun clique **Mot de passe oublié ?** sur le site (voir plus bas : SMTP
+nécessaire), choisit son mot de passe, puis son prénom dans la liste des Profils libres.
+Ce choix est verrouillé sur son compte.
 
 **Corriger un Profil mal réclamé** (SQL Editor) : libérer le prénom, puis la personne
 se reconnecte et choisit le bon. Attention : supprimer le profil supprime aussi la liste,
@@ -88,8 +96,8 @@ Pour simplement corriger l'orthographe d'un prénom, modifiez `display_name` dan
 ### 5. Vérifier la règle du secret (recommandé)
 
 **SQL Editor** > collez `supabase/test_rls.sql` > **Run**.
-Le résultat doit être `TOUS LES TESTS RLS SONT OK`. Le test vérifie les réservations, les
-cadeaux hors liste, les e-mails autorisés et la réclamation des Profils ; il crée des comptes,
+Le résultat doit être `TOUS LES TESTS RLS SONT OK`. Le test vérifie les réservations (dont
+les réservations anonymes), les cadeaux hors liste, les e-mails autorisés et la réclamation des Profils ; il crée des comptes,
 prénoms et e-mails fictifs dans une transaction annulée : rien n'est conservé.
 
 ### 6. Renseigner la configuration du site
@@ -122,7 +130,8 @@ Pour tester en local : le site utilise des modules JS, il faut donc un petit ser
 ## Mot de passe oublié
 
 Sur l'écran de connexion, **Mot de passe oublié ?** envoie un lien par e-mail ; en l'ouvrant,
-la personne choisit un nouveau mot de passe. Deux réglages Supabase sont nécessaires :
+la personne choisit un nouveau mot de passe. C'est aussi ainsi que chacun choisit son mot de
+passe la première fois. Deux réglages Supabase sont nécessaires :
 
 1. **SMTP personnalisé** (fournisseur à choisir) : **Authentication** > **Emails** > **SMTP Settings**.
    L'envoi intégré à Supabase est limité à quelques e-mails par heure et réservé aux adresses

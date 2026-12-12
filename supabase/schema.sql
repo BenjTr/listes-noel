@@ -29,6 +29,7 @@ create table public.items (
 create table public.reservations (
   item_id bigint primary key references public.items (id) on delete cascade,
   reserved_by uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  anonymous boolean not null default false,   -- Réservation anonyme (REQ-33, REQ-34)
   created_at timestamptz not null default now()
 );
 
@@ -146,7 +147,10 @@ revoke all on public.profiles, public.items, public.reservations, public.extra_g
 revoke all on public.profiles, public.items, public.reservations, public.extra_gifts from authenticated;
 grant select on public.profiles to authenticated;
 grant select, insert, update, delete on public.items to authenticated;
-grant select, insert, delete on public.reservations to authenticated;
+-- reservations : pas de lecture directe (sauf item_id de mes Réservations, pour
+-- « Annuler ») ; le site lit par public.visible_reservations().
+grant insert, delete on public.reservations to authenticated;
+grant select (item_id) on public.reservations to authenticated;
 grant select, insert, delete on public.extra_gifts to authenticated;
 grant update (note) on public.extra_gifts to authenticated;   -- seule la note est modifiable
 -- Prénoms : seulement id + prénom des Profils libres. E-mails autorisés : rien.
@@ -193,21 +197,34 @@ create policy "items_delete_own" on public.items
   using (owner_id = (select auth.uid()));
 
 -- reservations : LE point important.
--- Visible seulement si le cadeau n'est PAS à moi. La politique lit items,
--- dont les politiques ne lisent jamais reservations => pas de récursion.
--- Comme la RLS filtre la table elle-même, aucune jointure / embed PostgREST
--- (items -> reservations) ne peut révéler une réservation au propriétaire.
+-- Pas de lecture directe (droit select limité à item_id, et à mes propres
+-- Réservations) : le site passe par visible_reservations(), qui renvoie les
+-- Réservations seulement si le cadeau n'est PAS à moi, et masque le nom de
+-- l'auteur d'une Réservation anonyme (REQ-34). Aucune jointure / embed
+-- PostgREST (items -> reservations) ne peut donc rien révéler au propriétaire.
 -- Ne créez pas de VUE sur reservations : une vue contourne la RLS par défaut.
-create policy "reservations_select_not_my_items" on public.reservations
+create policy "reservations_select_own" on public.reservations
   for select to authenticated
-  using (
-    (select public.is_member())
-    and exists (
-      select 1 from public.items i
-      where i.id = reservations.item_id
-        and i.owner_id <> (select auth.uid())
-    )
-  );
+  using (reserved_by = (select auth.uid()));
+
+create function public.visible_reservations()
+returns table (item_id bigint, reserved_by uuid, anonymous boolean)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select r.item_id,
+         case when r.anonymous and r.reserved_by <> auth.uid() then null else r.reserved_by end,
+         r.anonymous
+  from public.reservations r
+  join public.items i on i.id = r.item_id
+  where public.is_member()
+    and i.owner_id <> auth.uid();
+$$;
+
+revoke execute on function public.visible_reservations() from public, anon;
+grant execute on function public.visible_reservations() to authenticated;
 
 -- Réserver : en mon nom, sur un cadeau qui n'est pas à moi.
 -- (La vérification RLS a lieu avant la contrainte d'unicité : le propriétaire

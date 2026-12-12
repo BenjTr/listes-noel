@@ -170,12 +170,6 @@ h2:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; border-
 
 h3 { font-size: var(--fs-md); font-weight: 600; margin: 0 0 var(--s-3); line-height: 1.35; }
 
-/* Écran de connexion : « Créer mon compte » séparé par un filet. */
-.auth > h2:not(:first-child) {
-  margin-top: var(--s-7);
-  padding-top: var(--s-6);
-  border-top: 1px solid var(--line);
-}
 .auth h2 + .card, .auth h2 + .hint { margin-top: var(--s-4); }
 
 .hint, .optional { color: var(--muted); }

@@ -77,9 +77,10 @@ select id from public.items where owner_id = 'aaaaaaaa-0000-4000-8000-0000000000
 
 do $$
 begin
-  if (select count(*) from public.reservations r
+  if (select count(*) from public.visible_reservations() r
       join public.items i on i.id = r.item_id
-      where i.owner_id = 'aaaaaaaa-0000-4000-8000-000000000001') <> 1 then
+      where i.owner_id = 'aaaaaaaa-0000-4000-8000-000000000001'
+        and r.reserved_by = 'bbbbbbbb-0000-4000-8000-000000000002') <> 1 then
     raise exception 'ECHEC : B devrait voir sa réservation sur le cadeau de A';
   end if;
 end $$;
@@ -90,9 +91,13 @@ select set_config('request.jwt.claims',
 
 do $$
 begin
+  -- lecture par la fonction du site
+  if (select count(*) from public.visible_reservations()) <> 0 then
+    raise exception 'ECHEC : A voit des réservations sur ses propres cadeaux';
+  end if;
   -- lecture directe
   if (select count(*) from public.reservations) <> 0 then
-    raise exception 'ECHEC : A voit des réservations sur ses propres cadeaux';
+    raise exception 'ECHEC : A voit des réservations en lecture directe';
   end if;
   -- lecture via jointure depuis ses cadeaux
   if (select count(r.item_id) from public.items i
@@ -121,11 +126,111 @@ select set_config('request.jwt.claims',
 
 do $$
 begin
-  if (select count(*) from public.reservations
+  if (select count(*) from public.visible_reservations()
       where reserved_by = 'bbbbbbbb-0000-4000-8000-000000000002') <> 1 then
     raise exception 'ECHEC : A a pu supprimer la réservation de B';
   end if;
 end $$;
+
+-- ===============================================================
+-- Réservation anonyme (REQ-33, REQ-34)
+-- ===============================================================
+
+-- ---- En tant que A : un second cadeau ----
+select set_config('request.jwt.claims',
+  '{"sub":"aaaaaaaa-0000-4000-8000-000000000001","role":"authenticated"}', true);
+
+insert into public.items (title) values ('Cadeau anonyme test RLS');
+
+-- ---- En tant que C : C le réserve de façon anonyme ----
+select set_config('request.jwt.claims',
+  '{"sub":"cccccccc-0000-4000-8000-000000000003","role":"authenticated"}', true);
+
+insert into public.reservations (item_id, anonymous)
+select id, true from public.items where title = 'Cadeau anonyme test RLS';
+
+do $$
+begin
+  -- C se voit comme auteur de sa Réservation anonyme
+  if (select count(*) from public.visible_reservations() r
+      join public.items i on i.id = r.item_id
+      where i.title = 'Cadeau anonyme test RLS'
+        and r.reserved_by = 'cccccccc-0000-4000-8000-000000000003' and r.anonymous) <> 1 then
+    raise exception 'ECHEC : C devrait voir sa réservation anonyme à son nom';
+  end if;
+end $$;
+
+-- ---- En tant que B : « Pris », sans nom ----
+select set_config('request.jwt.claims',
+  '{"sub":"bbbbbbbb-0000-4000-8000-000000000002","role":"authenticated"}', true);
+
+do $$
+begin
+  if (select count(*) from public.visible_reservations() r
+      join public.items i on i.id = r.item_id
+      where i.title = 'Cadeau anonyme test RLS'
+        and r.reserved_by is null and r.anonymous) <> 1 then
+    raise exception 'ECHEC : B devrait voir la réservation anonyme, sans nom';
+  end if;
+  if exists (select 1 from public.visible_reservations()
+             where reserved_by = 'cccccccc-0000-4000-8000-000000000003') then
+    raise exception 'ECHEC : B voit le nom de l''auteur d''une réservation anonyme';
+  end if;
+  -- lecture directe : seulement ses propres Réservations
+  if (select count(*) from public.reservations r
+      join public.items i on i.id = r.item_id
+      where i.title = 'Cadeau anonyme test RLS') <> 0 then
+    raise exception 'ECHEC : B lit directement la réservation de C';
+  end if;
+end $$;
+
+-- Lecture directe de reserved_by ou de anonymous : refusée
+do $$
+begin
+  perform reserved_by from public.reservations;
+  raise exception 'ECHEC : B peut lire reserved_by directement';
+exception
+  when insufficient_privilege then null;  -- attendu
+end $$;
+
+do $$
+begin
+  perform * from public.reservations;
+  raise exception 'ECHEC : B peut lire la table reservations directement';
+exception
+  when insufficient_privilege then null;  -- attendu
+end $$;
+
+-- ---- En tant que A : toujours rien sur ses cadeaux ----
+select set_config('request.jwt.claims',
+  '{"sub":"aaaaaaaa-0000-4000-8000-000000000001","role":"authenticated"}', true);
+
+do $$
+begin
+  if (select count(*) from public.visible_reservations()) <> 0 then
+    raise exception 'ECHEC : A voit une réservation anonyme sur son cadeau';
+  end if;
+end $$;
+
+-- ---- En tant que C : C annule sa Réservation anonyme ----
+select set_config('request.jwt.claims',
+  '{"sub":"cccccccc-0000-4000-8000-000000000003","role":"authenticated"}', true);
+
+delete from public.reservations
+where item_id = (select id from public.items where title = 'Cadeau anonyme test RLS');
+
+do $$
+begin
+  if exists (select 1 from public.visible_reservations() r
+             join public.items i on i.id = r.item_id
+             where i.title = 'Cadeau anonyme test RLS') then
+    raise exception 'ECHEC : C n''a pas pu annuler sa réservation anonyme';
+  end if;
+end $$;
+
+-- ---- Retour à B pour la suite ----
+select set_config('request.jwt.claims',
+  '{"sub":"bbbbbbbb-0000-4000-8000-000000000002","role":"authenticated"}', true);
 
 -- ===============================================================
 -- Cadeaux hors liste (extra_gifts)
@@ -249,7 +354,7 @@ begin
   if (select count(*) from public.items) <> 0 then
     raise exception 'ECHEC : un compte sans Profil voit des cadeaux';
   end if;
-  if (select count(*) from public.reservations) <> 0 then
+  if (select count(*) from public.visible_reservations()) <> 0 then
     raise exception 'ECHEC : un compte sans Profil voit des réservations';
   end if;
   if (select count(*) from public.extra_gifts) <> 0 then

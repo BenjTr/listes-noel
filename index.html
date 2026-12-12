@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&amp;display=swap">
-  <link rel="stylesheet" href="style.css?v=5">
-  <script type="module" src="app.js?v=5"></script>
+  <link rel="stylesheet" href="style.css?v=6">
+  <script type="module" src="app.js?v=6"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Aller au contenu</a>
@@ -56,6 +56,7 @@
     <!-- Connexion -->
     <section id="login-view" class="auth" aria-labelledby="login-title" hidden>
       <h2 id="login-title">Connexion</h2>
+      <p class="hint">Première connexion : cliquez « Mot de passe oublié ? » pour choisir votre mot de passe.</p>
       <div id="link-expired" class="card notice" hidden>
         <p>Ce lien a expiré ou a déjà servi.</p>
         <button type="button" id="link-expired-retry" class="btn btn-primary">Demander un nouveau lien</button>
@@ -82,20 +83,6 @@
         <div class="actions">
           <button type="submit" class="btn btn-primary">Envoyer le lien</button>
           <button type="button" id="forgot-cancel" class="btn btn-secondary">Annuler</button>
-        </div>
-      </form>
-
-      <h2 id="signup-title">Créer mon compte</h2>
-      <p class="hint">Seuls les e-mails ajoutés par l'organisateur de la famille peuvent créer un compte.</p>
-      <form id="signup-form" class="card" aria-labelledby="signup-title">
-        <label for="signup-email">E-mail</label>
-        <input id="signup-email" name="email" type="email" autocomplete="username" inputmode="email" required>
-
-        <label for="signup-password">Mot de passe <span class="optional">(6 caractères minimum)</span></label>
-        <input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="6" required>
-
-        <div class="actions">
-          <button type="submit" class="btn btn-primary">Créer mon compte</button>
         </div>
       </form>
     </section>

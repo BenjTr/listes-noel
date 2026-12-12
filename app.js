@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=5'; // bumper ?v= à chaque déploiement (voir README)
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=6'; // bumper ?v= à chaque déploiement (voir README)
 
 // Lien de réinitialisation expiré ou déjà utilisé : Supabase renvoie une erreur dans l'URL.
 // Lue avant createClient, puis l'URL est nettoyée.
@@ -17,7 +17,6 @@ const claimView = $('claim-view');
 const logoutBtn = $('logout');
 const statusEl = $('status');
 const loginForm = $('login-form');
-const signupForm = $('signup-form');
 const forgotForm = $('forgot-form');
 const linkExpired = $('link-expired');
 const resetView = $('reset-view');
@@ -171,34 +170,6 @@ loginForm.addEventListener('submit', async (e) => {
   }
 });
 
-signupForm.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const submit = signupForm.querySelector('button[type="submit"]');
-  submit.disabled = true;
-  say('Création du compte…');
-  const { data, error } = await supabase.auth.signUp({
-    email: signupForm.elements.email.value.trim(),
-    password: signupForm.elements.password.value,
-  });
-  submit.disabled = false;
-  if (!error) {
-    signupForm.reset();
-    // Sans session : la confirmation par e-mail est encore activée côté Supabase.
-    say(data.session ? 'Compte créé.' : 'Compte créé. Confirmez votre e-mail puis connectez-vous.');
-  } else if (error.code === 'user_already_exists' || /already registered/i.test(error.message)) {
-    say('Un compte existe déjà avec cet e-mail : connectez-vous.');
-  } else if (error.code === 'weak_password') {
-    say('Mot de passe trop court : 6 caractères minimum.');
-  } else if (error.code === 'signup_disabled') {
-    say('La création de compte est fermée pour l\'instant.');
-  } else if (error.status === 500 || /database error/i.test(error.message)) {
-    // La base refuse tout e-mail absent des E-mails autorisés.
-    say('Création du compte refusée : cet e-mail n\'est pas autorisé. Demandez à l\'organisateur de l\'ajouter.');
-  } else {
-    say('Création du compte impossible. Réessayez.');
-  }
-});
-
 // ---------- Mot de passe oublié ----------
 
 if (linkError) linkExpired.hidden = false;
@@ -277,8 +248,9 @@ async function load() {
   const [profiles, items, reservations, extras] = await Promise.all([
     supabase.from('profiles').select('id, display_name').order('display_name'),
     supabase.from('items').select('id, owner_id, title, url, note, price_eur, category').order('created_at'),
-    // La base ne renvoie JAMAIS les réservations sur mes propres cadeaux (RLS).
-    supabase.from('reservations').select('item_id, reserved_by'),
+    // La base ne renvoie JAMAIS les réservations sur mes propres cadeaux, ni le nom
+    // de l'auteur d'une réservation anonyme d'un autre (reserved_by = null).
+    supabase.rpc('visible_reservations'),
     // Idem : jamais les cadeaux hors liste prévus pour moi (RLS).
     supabase.from('extra_gifts').select('id, recipient_id, author_id, note').order('created_at'),
   ]);
@@ -298,7 +270,7 @@ async function load() {
   claimView.hidden = true;
 
   const names = new Map(profiles.data.map((p) => [p.id, p.display_name]));
-  const reservedBy = new Map(reservations.data.map((r) => [r.item_id, r.reserved_by]));
+  const reservedBy = new Map(reservations.data.map((r) => [r.item_id, r]));
   const others = profiles.data.filter((p) => p.id !== me);
 
   try {
@@ -336,7 +308,7 @@ function renderHome(people, items, reservedBy, extras) {
   let budget = 0;
   let priced = 0;
   for (const person of people) {
-    const reserved = items.filter((i) => i.owner_id === person.id && reservedBy.get(i.id) === me);
+    const reserved = items.filter((i) => i.owner_id === person.id && reservedBy.get(i.id)?.reserved_by === me);
     const gifts = extras.filter((g) => g.recipient_id === person.id && g.author_id === me);
     const count = reserved.length + gifts.length;
     if (!count) continue;
@@ -453,19 +425,25 @@ function renderFamily(people, items, names, reservedBy, extras) {
         list.append(el('li', { className: 'category-heading', textContent: category }));
         lastCategory = category;
       }
-      const by = reservedBy.get(item.id);
+      const r = reservedBy.get(item.id);
+      const by = r?.reserved_by;
       let action;
-      if (!by) {
-        action = button('Je m\'en occupe', () => reserve(item), 'btn btn-primary', `Je m'en occupe : « ${item.title} »`);
+      if (!r) {
+        action = el('div', { className: 'actions' },
+          button('Je m\'en occupe', () => reserve(item, false), 'btn btn-primary', `Je m'en occupe : « ${item.title} »`),
+          button('Je m\'en occupe (anonyme)', () => reserve(item, true), undefined,
+            `Je m'en occupe (anonyme) : « ${item.title} »`),
+        );
       } else if (by === me) {
         action = el('div', { className: 'actions' },
-          el('span', { className: 'badge badge-mine', textContent: 'Pris par vous' }),
+          el('span', { className: 'badge badge-mine', textContent: r.anonymous ? 'Pris par vous (anonyme)' : 'Pris par vous' }),
           button('Annuler', () => unreserve(item), undefined, `Annuler ma réservation : « ${item.title} »`),
         );
       } else {
-        action = el('span', { className: 'badge', textContent: `Pris par ${names.get(by) ?? 'quelqu\'un'}` });
+        // Réservation anonyme d'un autre : la base ne renvoie pas son nom.
+        action = el('span', { className: 'badge', textContent: by ? `Pris par ${names.get(by) ?? 'quelqu\'un'}` : 'Pris' });
       }
-      list.append(el('li', { className: 'item' + (by ? ' is-reserved' : '') }, itemDetails(item, { showCategory: !grouped }), action));
+      list.append(el('li', { className: 'item' + (r ? ' is-reserved' : '') }, itemDetails(item, { showCategory: !grouped }), action));
     }
     const details = el('details', { className: 'card person', open: open.has(person.id) },
       el('summary', {}, `${person.display_name} (${theirs.length})`),
@@ -639,18 +617,19 @@ async function removeItem(item) {
 
 // ---------- Réservations ----------
 
-async function reserve(item) {
+async function reserve(item, anonymous) {
   // reserved_by est rempli par la base (auth.uid()).
-  const { error } = await supabase.from('reservations').insert({ item_id: item.id });
+  const { error } = await supabase.from('reservations').insert({ item_id: item.id, anonymous });
   if (error?.code === '23505') say('Trop tard : quelqu\'un vient de le réserver.');
   else if (error) say('Impossible de réserver. Réessayez.');
-  else say(`Vous vous occupez de « ${item.title} ».`);
+  else say(`Vous vous occupez de « ${item.title} »${anonymous ? ' (anonyme)' : ''}.`);
   await load();
 }
 
 async function unreserve(item) {
-  const { error } = await supabase.from('reservations').delete()
-    .eq('item_id', item.id).eq('reserved_by', me);
+  // Filtre sur item_id seul : reserved_by n'est pas lisible ; la politique
+  // de suppression limite déjà à mes propres Réservations.
+  const { error } = await supabase.from('reservations').delete().eq('item_id', item.id);
   say(error ? 'Impossible d\'annuler. Réessayez.' : 'Réservation annulée.');
   await load();
 }
