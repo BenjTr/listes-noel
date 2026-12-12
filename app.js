@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=12'; // bumper ?v= à chaque déploiement (voir README)
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=13'; // bumper ?v= à chaque déploiement (voir README)
 
-const VERSION = 12; // doit être égal au ?v= d'index.html (voir README)
+const VERSION = 13; // doit être égal au ?v= d'index.html (voir README)
 let lastCheck = 0;
 // L'appli installée garde un vieil index.html en cache : on lit celui du serveur et on recharge s'il est plus récent.
 async function checkUpdate(force = false) {
@@ -413,8 +413,10 @@ async function showNews(names) {
       el('span', { textContent: text }),
       el('time', { className: 'news-date', dateTime: a.created_at, textContent: newsDate.format(new Date(a.created_at)) })));
   }
+  // Fermée : reste masquée pour la session (showNews n'est rappelée qu'à l'ouverture de l'appli).
+  const close = button('×', () => { box.replaceChildren(); $('home-title').focus(); }, 'news-close', 'Fermer');
   box.replaceChildren(el('aside', { className: 'card news' },
-    el('h3', { textContent: 'Depuis votre dernière visite' }), list));
+    close, el('h3', { textContent: 'Depuis votre dernière visite' }), list));
   // Heure de la base (pas l'horloge du téléphone) : rien n'est sauté ni montré deux fois.
   localStorage.setItem(key, data[0].created_at);
 }
