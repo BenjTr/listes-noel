@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=8'; // bumper ?v= à chaque déploiement (voir README)
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=9'; // bumper ?v= à chaque déploiement (voir README)
 
 // Lien de réinitialisation expiré ou déjà utilisé : Supabase renvoie une erreur dans l'URL.
 // Lue avant createClient, puis l'URL est nettoyée.
@@ -114,9 +114,22 @@ function showRoute(route, { moveFocus = false } = {}) {
 window.addEventListener('hashchange', () => {
   // Une ancre qui n'est pas un écran (ex. lien d'évitement #main) ne change pas d'écran.
   const route = currentRoute();
-  if (route && !appView.hidden) showRoute(route, { moveFocus: true });
+  if (route && !appView.hidden) {
+    showRoute(route, { moveFocus: true });
+    load(); // chaque changement d'onglet relit la base
+  }
   // Ancre vidée ('' ou '#') une fois connecté : retour à l'accueil.
   else if (location.hash.length <= 1 && !appView.hidden) goTo(DEFAULT_ROUTE);
+});
+
+// Onglet déjà affiché : pas de hashchange, on relit quand même.
+tabbar?.addEventListener('click', (e) => {
+  if (e.target.closest('a[data-route]')?.dataset.route === currentRoute()) load();
+});
+
+// Appli revenue au premier plan (téléphone) : les autres ont pu réserver entre-temps.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && me && !recovering && !appView.hidden) load();
 });
 
 function goTo(route) {
@@ -145,6 +158,7 @@ async function showSession(session) {
   }
   if (userId === me && userId !== null) return;
   me = userId;
+  closeEdit = null; // autre compte : pas de modification en cours à garder
   loginView.hidden = !!me;
   setAppVisible(false);    // affiché par load() seulement si le compte a un Profil
   claimView.hidden = true;
@@ -244,7 +258,27 @@ logoutBtn.addEventListener('click', async () => {
 
 // ---------- Chargement des données ----------
 
-async function load() {
+// Toujours relire la base. Un seul chargement à la fois : un appel pendant un chargement
+// en relance un seul après lui, et sa promesse ne se résout qu'une fois les données à jour.
+let loading = null;
+let reloadAgain = false;
+function load() {
+  if (loading) {
+    reloadAgain = true;
+    return loading;
+  }
+  loading = (async () => {
+    do {
+      reloadAgain = false;
+      await fetchAndRender();
+    } while (reloadAgain);
+  })().finally(() => { loading = null; });
+  return loading;
+}
+
+const pending = new Set(); // idées dont la réservation / l'annulation est en cours d'envoi
+
+async function fetchAndRender() {
   const [profiles, items, reservations, extras] = await Promise.all([
     supabase.from('profiles').select('id, display_name').order('display_name'),
     supabase.from('items').select('id, owner_id, title, url, note, price_eur, category').order('created_at'),
@@ -385,6 +419,8 @@ function itemDetails(item, { showCategory = true } = {}) {
 }
 
 function renderMine(items) {
+  // Rechargement en arrière-plan : ne pas effacer une modification en cours.
+  if (closeEdit) return;
   const list = $('my-items');
   list.replaceChildren();
   closeEdit = null;
@@ -412,8 +448,19 @@ function renderFamily(people, items, names, reservedBy, extras) {
   const container = $('family-lists');
   // Garde ouvertes les listes que l'utilisateur avait dépliées.
   const open = new Set([...container.querySelectorAll('details[open]')].map((d) => d.dataset.person));
+  // Une liste où un formulaire hors liste est ouvert est gardée telle quelle.
+  const withForm = new Map([...container.querySelectorAll('details')]
+    .filter((d) => d.querySelector('form')).map((d) => [d.dataset.person, d]));
+  // Le focus revient au même endroit après le rechargement (bouton de l'idée, sinon le nom).
+  const active = document.activeElement;
+  const focusPerson = container.contains(active) ? active.closest('details')?.dataset.person : null;
+  const focusItem = focusPerson ? active.closest('li[data-id]')?.dataset.id : null;
   container.replaceChildren();
   for (const person of people) {
+    if (withForm.has(person.id)) {
+      container.append(withForm.get(person.id));
+      continue;
+    }
     // Triées par catégorie puis par ordre d'ajout (tri stable : items arrive déjà par created_at).
     const theirs = items.filter((i) => i.owner_id === person.id)
       .sort((a, b) => categoryRank(a.category) - categoryRank(b.category));
@@ -434,20 +481,24 @@ function renderFamily(people, items, names, reservedBy, extras) {
       let action;
       if (!r) {
         action = el('div', { className: 'actions' },
-          button('Je m\'en occupe', () => reserve(item, false), 'btn btn-primary', `Je m'en occupe : « ${item.title} »`),
-          button('Anonyme', () => reserve(item, true), undefined,
+          button('Je m\'en occupe', (e) => reserve(item, false, e.currentTarget), 'btn btn-primary', `Je m'en occupe : « ${item.title} »`),
+          button('Anonyme', (e) => reserve(item, true, e.currentTarget), undefined,
             `Je m'en occupe (anonyme) : « ${item.title} »`),
         );
       } else if (by === me) {
         action = el('div', { className: 'actions' },
           el('span', { className: 'badge badge-mine', textContent: r.anonymous ? 'Pris par vous (anonyme)' : 'Pris par vous' }),
-          button('Annuler', () => unreserve(item), undefined, `Annuler ma réservation : « ${item.title} »`),
+          button('Annuler', (e) => unreserve(item, e.currentTarget), undefined, `Annuler ma réservation : « ${item.title} »`),
         );
       } else {
         // Réservation anonyme d'un autre : la base ne renvoie pas son nom.
         action = el('span', { className: 'badge', textContent: by ? `Pris par ${names.get(by) ?? 'quelqu\'un'}` : 'Pris' });
       }
-      list.append(el('li', { className: 'item' + (r ? ' is-reserved' : '') }, itemDetails(item, { showCategory: !grouped }), action));
+      // Envoi en cours : boutons bloqués même si un rechargement redessine la liste entre-temps.
+      if (pending.has(item.id)) for (const b of action.querySelectorAll('button')) b.disabled = true;
+      const li = el('li', { className: 'item' + (r ? ' is-reserved' : '') }, itemDetails(item, { showCategory: !grouped }), action);
+      li.dataset.id = item.id;
+      list.append(li);
     }
     const details = el('details', { className: 'card person', open: open.has(person.id) },
       el('summary', {}, `${person.display_name} (${theirs.length})`),
@@ -455,7 +506,14 @@ function renderFamily(people, items, names, reservedBy, extras) {
       renderExtras(person, extras.filter((g) => g.recipient_id === person.id), names),
     );
     details.dataset.person = person.id;
+    // Dépliée par l'utilisateur : on relit la base pour afficher la dernière version.
+    details.querySelector('summary').addEventListener('click', () => { if (!details.open) load(); });
     container.append(details);
+    if (person.id === focusPerson) {
+      const target = (focusItem && details.querySelector(`li[data-id="${CSS.escape(focusItem)}"] button:not(:disabled)`))
+        || details.querySelector('summary');
+      target.focus({ preventScroll: true });
+    }
   }
 }
 
@@ -500,7 +558,8 @@ function extraForm(person, gift) {
   form.append(label, note,
     el('div', { className: 'actions' },
       submit,
-      button('Annuler', () => load()),
+      // Formulaire retiré d'abord : sinon renderFamily garde la liste telle quelle.
+      button('Annuler', () => { form.remove(); load(); }),
     ),
   );
   form.addEventListener('submit', async (e) => {
@@ -512,6 +571,7 @@ function extraForm(person, gift) {
       : await supabase.from('extra_gifts').insert({ recipient_id: person.id, note: value });
     say(error ? 'Impossible d\'enregistrer. Réessayez.'
       : gift ? 'Cadeau hors liste modifié.' : `Cadeau hors liste noté pour ${person.display_name}.`);
+    form.remove();
     await load();
   });
   setTimeout(() => note.focus(), 0);
@@ -579,6 +639,7 @@ function startEdit(item, li, editBtn) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!(await saveItem(form, item.id))) return;
+    closeEdit = null; // enregistré : la liste peut être redessinée
     await load();
     $('my-items').querySelector(`[data-id="${CSS.escape(String(item.id))}"] .btn`)?.focus();
   });
@@ -590,6 +651,7 @@ itemForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!(await saveItem(itemForm))) return;
   itemForm.reset();
+  closeEdit?.(); // sinon la nouvelle idée n'apparaîtrait pas
   await load();
 });
 
@@ -628,6 +690,7 @@ async function removeItem(item) {
   if (!confirm('Attention, quelqu\'un a peut-être déjà acheté ce cadeau. Supprimer quand même ?')) return;
   const { error } = await supabase.from('items').delete().eq('id', item.id);
   say(error ? 'Impossible de supprimer. Réessayez.' : 'Idée supprimée.');
+  closeEdit?.();
   await load();
 }
 
@@ -678,19 +741,39 @@ if (installable && installCard) {
 
 // ---------- Réservations ----------
 
-async function reserve(item, anonymous) {
-  // reserved_by est rempli par la base (auth.uid()).
-  const { error } = await supabase.from('reservations').insert({ item_id: item.id, anonymous });
-  if (error?.code === '23505') say('Trop tard : quelqu\'un vient de le réserver.');
-  else if (error) say('Impossible de réserver. Réessayez.');
-  else say(`Vous vous occupez de « ${item.title} »${anonymous ? ' (anonyme)' : ''}.`);
-  await load();
+// Pas d'affichage anticipé : on attend la base, puis on relit ce qui est vraiment enregistré.
+// request() renvoie { error } ; message(error) donne le texte à afficher.
+async function writeReservation(item, btn, request, message) {
+  if (pending.has(item.id)) return;
+  pending.add(item.id);
+  for (const b of btn.closest('li').querySelectorAll('button')) b.disabled = true;
+  say('Enregistrement…');
+  let error;
+  try {
+    ({ error } = await request());
+  } catch (e) {
+    error = e; // réseau coupé : même message d'échec, et la liste est relue
+  }
+  pending.delete(item.id);
+  say(message(error));
+  await load(); // une erreur de chargement remplace le message ci-dessus
+  const li = $('family-lists').querySelector(`li[data-id="${CSS.escape(String(item.id))}"]`);
+  (li?.querySelector('button') ?? li?.closest('details')?.querySelector('summary'))?.focus({ preventScroll: true });
 }
 
-async function unreserve(item) {
+function reserve(item, anonymous, btn) {
+  // reserved_by est rempli par la base (auth.uid()).
+  return writeReservation(item, btn,
+    () => supabase.from('reservations').insert({ item_id: item.id, anonymous }),
+    (error) => (error?.code === '23505' ? 'Trop tard : quelqu\'un vient de le réserver.'
+      : error ? 'Impossible de réserver. Réessayez.'
+      : `Vous vous occupez de « ${item.title} »${anonymous ? ' (anonyme)' : ''}.`));
+}
+
+function unreserve(item, btn) {
   // Filtre sur item_id seul : reserved_by n'est pas lisible ; la politique
   // de suppression limite déjà à mes propres Réservations.
-  const { error } = await supabase.from('reservations').delete().eq('item_id', item.id);
-  say(error ? 'Impossible d\'annuler. Réessayez.' : 'Réservation annulée.');
-  await load();
+  return writeReservation(item, btn,
+    () => supabase.from('reservations').delete().eq('item_id', item.id),
+    (error) => (error ? 'Impossible d\'annuler. Réessayez.' : 'Réservation annulée.'));
 }
