@@ -92,7 +92,9 @@ select set_config('request.jwt.claims',
 do $$
 begin
   -- lecture par la fonction du site
-  if (select count(*) from public.visible_reservations()) <> 0 then
+  -- la base réelle a d'autres données : on ne compte que les idées de A
+  if (select count(*) from public.visible_reservations() r
+      join public.items i on i.id = r.item_id where i.owner_id = 'aaaaaaaa-0000-4000-8000-000000000001') <> 0 then
     raise exception 'ECHEC : A voit des réservations sur ses propres cadeaux';
   end if;
   -- lecture directe
@@ -207,7 +209,9 @@ select set_config('request.jwt.claims',
 
 do $$
 begin
-  if (select count(*) from public.visible_reservations()) <> 0 then
+  -- la base réelle a d'autres données : on ne compte que les idées de A
+  if (select count(*) from public.visible_reservations() r
+      join public.items i on i.id = r.item_id where i.owner_id = 'aaaaaaaa-0000-4000-8000-000000000001') <> 0 then
     raise exception 'ECHEC : A voit une réservation anonyme sur son cadeau';
   end if;
 end $$;
@@ -409,6 +413,133 @@ do $$
 begin
   if exists (select 1 from public.recent_activity(now() - interval '1 day')) then
     raise exception 'ECHEC : un compte sans Profil voit recent_activity';
+  end if;
+end $$;
+
+-- ===============================================================
+-- Cadeau commun : contributions (migration 008)
+-- ===============================================================
+-- État : B a réservé (nommé) « Cadeau test RLS », C a réservé (anonyme)
+-- « Cadeau anonyme test RLS ». A ajoute une idée encore libre.
+select set_config('request.jwt.claims',
+  '{"sub":"aaaaaaaa-0000-4000-8000-000000000001","role":"authenticated"}', true);
+insert into public.items (title) values ('Cadeau libre test RLS');
+
+-- ---- En tant que B : participe (anonyme) au cadeau réservé par C ----
+select set_config('request.jwt.claims',
+  '{"sub":"bbbbbbbb-0000-4000-8000-000000000002","role":"authenticated"}', true);
+insert into public.contributions (item_id, anonymous)
+select id, true from public.items where title = 'Cadeau anonyme test RLS';
+
+-- B ne peut pas participer à sa propre réservation, ni à une idée libre
+do $$
+begin
+  insert into public.contributions (item_id)
+  select id from public.items where title = 'Cadeau test RLS';
+  raise exception 'ECHEC : B a pu participer à sa propre réservation';
+exception
+  when insufficient_privilege then null;  -- attendu
+end $$;
+do $$
+begin
+  insert into public.contributions (item_id)
+  select id from public.items where title = 'Cadeau libre test RLS';
+  raise exception 'ECHEC : B a pu participer à une idée non réservée';
+exception
+  when insufficient_privilege then null;  -- attendu
+end $$;
+
+-- ---- En tant que C : participe (nommé) au cadeau réservé par B ----
+select set_config('request.jwt.claims',
+  '{"sub":"cccccccc-0000-4000-8000-000000000003","role":"authenticated"}', true);
+insert into public.contributions (item_id)
+select id from public.items where title = 'Cadeau test RLS';
+
+do $$
+begin
+  -- C voit la participation anonyme de B, sans nom, et la sienne à son nom
+  if (select count(*) from public.visible_contributions() c
+      join public.items i on i.id = c.item_id
+      where i.title = 'Cadeau anonyme test RLS' and c.user_id is null and c.anonymous) <> 1 then
+    raise exception 'ECHEC : C devrait voir la participation anonyme de B, sans nom';
+  end if;
+  if exists (select 1 from public.visible_contributions()
+             where user_id = 'bbbbbbbb-0000-4000-8000-000000000002') then
+    raise exception 'ECHEC : C voit le nom de l''auteur d''une participation anonyme';
+  end if;
+  if (select count(*) from public.visible_contributions()
+      where user_id = 'cccccccc-0000-4000-8000-000000000003') <> 1 then
+    raise exception 'ECHEC : C devrait voir sa participation';
+  end if;
+end $$;
+
+-- Lecture directe de user_id : refusée
+do $$
+begin
+  perform user_id from public.contributions;
+  raise exception 'ECHEC : C peut lire contributions.user_id directement';
+exception
+  when insufficient_privilege then null;  -- attendu
+end $$;
+
+-- ---- En tant que A : RIEN sur ses propres idées ----
+select set_config('request.jwt.claims',
+  '{"sub":"aaaaaaaa-0000-4000-8000-000000000001","role":"authenticated"}', true);
+do $$
+begin
+  -- la base réelle a d'autres données : on ne compte que les idées de A
+  if (select count(*) from public.visible_contributions() r
+      join public.items i on i.id = r.item_id where i.owner_id = 'aaaaaaaa-0000-4000-8000-000000000001') <> 0 then
+    raise exception 'ECHEC : A voit des participations sur ses propres cadeaux';
+  end if;
+  if (select count(c.item_id) from public.items i
+      left join public.contributions c on c.item_id = i.id
+      where i.owner_id = 'aaaaaaaa-0000-4000-8000-000000000001') <> 0 then
+    raise exception 'ECHEC : A voit une participation via une jointure';
+  end if;
+  if exists (select 1 from public.recent_activity_v2(now() - interval '1 day')
+             where recipient_id = 'aaaaaaaa-0000-4000-8000-000000000001') then
+    raise exception 'ECHEC : recent_activity_v2 montre à A une activité sur sa liste';
+  end if;
+end $$;
+
+-- A ne peut pas participer à son propre cadeau
+do $$
+begin
+  insert into public.contributions (item_id)
+  select id from public.items where title = 'Cadeau test RLS';
+  raise exception 'ECHEC : A a pu participer à son propre cadeau';
+exception
+  when insufficient_privilege then null;  -- attendu
+end $$;
+
+-- A ne peut pas supprimer la participation de C (0 ligne touchée)
+delete from public.contributions;
+
+-- ---- En tant que B : voit les 3 idées ajoutées par A ; se retire ----
+select set_config('request.jwt.claims',
+  '{"sub":"bbbbbbbb-0000-4000-8000-000000000002","role":"authenticated"}', true);
+do $$
+begin
+  if (select count(*) from public.recent_activity_v2(now() - interval '1 day')
+      where kind = 'item' and actor_id = 'aaaaaaaa-0000-4000-8000-000000000001') <> 3 then
+    raise exception 'ECHEC : B devrait voir les 3 idées ajoutées par A';
+  end if;
+  if (select count(*) from public.visible_contributions()
+      where user_id = 'cccccccc-0000-4000-8000-000000000003') <> 1 then
+    raise exception 'ECHEC : A a pu supprimer la participation de C';
+  end if;
+end $$;
+
+delete from public.contributions
+where item_id = (select id from public.items where title = 'Cadeau anonyme test RLS');
+
+do $$
+begin
+  if exists (select 1 from public.visible_contributions() where user_id = 'bbbbbbbb-0000-4000-8000-000000000002')
+     or exists (select 1 from public.visible_contributions() c join public.items i on i.id = c.item_id
+                where i.title = 'Cadeau anonyme test RLS') then
+    raise exception 'ECHEC : B n''a pas pu se retirer';
   end if;
 end $$;
 

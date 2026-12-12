@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=13'; // bumper ?v= à chaque déploiement (voir README)
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=14'; // bumper ?v= à chaque déploiement (voir README)
 
-const VERSION = 13; // doit être égal au ?v= d'index.html (voir README)
+const VERSION = 14; // doit être égal au ?v= d'index.html (voir README)
 let lastCheck = 0;
 // L'appli installée garde un vieil index.html en cache : on lit celui du serveur et on recharge s'il est plus récent.
 async function checkUpdate(force = false) {
@@ -335,17 +335,19 @@ function load() {
 const pending = new Set(); // idées dont la réservation / l'annulation est en cours d'envoi
 
 async function fetchAndRender() {
-  const [profiles, items, reservations, extras] = await Promise.all([
+  const [profiles, items, reservations, extras, contributions] = await Promise.all([
     supabase.from('profiles').select('id, display_name').order('display_name'),
-    supabase.from('items').select('id, owner_id, title, url, note, price_eur, category').order('created_at'),
+    supabase.from('items').select('id, owner_id, title, url, note, price_eur, category, image_path').order('created_at'),
     // La base ne renvoie JAMAIS les réservations sur mes propres cadeaux, ni le nom
     // de l'auteur d'une réservation anonyme d'un autre (reserved_by = null).
     supabase.rpc('visible_reservations'),
     // Idem : jamais les cadeaux hors liste prévus pour moi (RLS).
     supabase.from('extra_gifts').select('id, recipient_id, author_id, note').order('created_at'),
+    // Participations à un cadeau commun : même secret que les réservations.
+    supabase.rpc('visible_contributions'),
   ]);
   if (recovering) return; // un lien de réinitialisation est arrivé pendant le chargement
-  const error = profiles.error || items.error || reservations.error || extras.error;
+  const error = profiles.error || items.error || reservations.error || extras.error || contributions.error;
   if (error) {
     sayRetry('Erreur de chargement.', error, load);
     return;
@@ -362,11 +364,13 @@ async function fetchAndRender() {
   const names = new Map(profiles.data.map((p) => [p.id, p.display_name]));
   const reservedBy = new Map(reservations.data.map((r) => [r.item_id, r]));
   const others = profiles.data.filter((p) => p.id !== me);
+  const contribs = new Map(); // item_id -> participations (pas Map.groupBy : vieux Safari)
+  for (const c of contributions.data) contribs.set(c.item_id, [...(contribs.get(c.item_id) ?? []), c]);
 
   try {
-    renderHome(others, items.data, reservedBy, extras.data);
+    renderHome(others, items.data, reservedBy, extras.data, contribs);
     renderMine(items.data.filter((i) => i.owner_id === me));
-    renderFamily(others, items.data, names, reservedBy, extras.data);
+    renderFamily(others, items.data, names, reservedBy, extras.data, contribs);
   } catch (e) {
     // Ex. vieil index.html en cache sans les blocs attendus : message plutôt qu'un écran vide.
     sayRetry('Erreur d\'affichage. Rechargez la page.', e, () => location.reload());
@@ -386,8 +390,8 @@ async function fetchAndRender() {
   }
 }
 
-// « Depuis votre dernière visite » : qui a pris quoi chez les autres. La base
-// (recent_activity) n'envoie jamais rien sur ma liste ni pour moi, ni mes propres
+// « Depuis votre dernière visite » : qui a pris quoi, qui a ajouté des idées. La base
+// (recent_activity_v2) n'envoie jamais rien sur ma liste ni pour moi, ni mes propres
 // actions, ni l'auteur d'une réservation anonyme.
 const newsDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 async function showNews(names) {
@@ -396,21 +400,32 @@ async function showNews(names) {
   box.replaceChildren(); // autre compte sur le même appareil : rien de l'ancien
   const key = `lastSeen:${me}`;
   const since = localStorage.getItem(key) ?? new Date(Date.now() - 30 * 864e5).toISOString(); // 1re visite : 30 jours
-  const { data, error } = await supabase.rpc('recent_activity', { since });
+  const { data, error } = await supabase.rpc('recent_activity_v2', { since });
   if (error) return console.error(error); // pas bloquant : le reste de l'appli marche
   if (!data.length) {
     box.replaceChildren(el('p', { className: 'hint', textContent: 'Rien de nouveau depuis votre dernière visite.' }));
     return;
   }
   const list = el('ul', { className: 'news-list' });
+  const added = new Map(); // idées ajoutées : une ligne par personne (« Adèle a ajouté 3 idées »)
   for (const a of data) {
     const who = (a.actor_id && names.get(a.actor_id)) || 'Quelqu\'un';
     const forWhom = names.get(a.recipient_id) ?? 'quelqu\'un';
-    const text = a.kind === 'extra'
+    if (a.kind === 'item') {
+      const g = added.get(a.actor_id);
+      if (g) {
+        g.span.textContent = `${who} a ajouté ${++g.n} idées à sa liste`;
+        continue;
+      }
+    }
+    const text = a.kind === 'item' ? `${who} a ajouté « ${a.item_title} » à sa liste`
+      : a.kind === 'extra'
       ? `${who} prévoit un cadeau hors liste pour ${forWhom}`
       : `${who} a pris « ${a.item_title} » pour ${forWhom}`;
+    const span = el('span', { textContent: text });
+    if (a.kind === 'item') added.set(a.actor_id, { n: 1, span });
     list.append(el('li', {},
-      el('span', { textContent: text }),
+      span,
       el('time', { className: 'news-date', dateTime: a.created_at, textContent: newsDate.format(new Date(a.created_at)) })));
   }
   // Fermée : reste masquée pour la session (showNews n'est rappelée qu'à l'ouverture de l'appli).
@@ -426,7 +441,7 @@ const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
 // Accueil : ce que JE prévois d'offrir, regroupé par destinataire.
 // N'utilise que mes Réservations et mes Cadeaux hors liste pour les autres :
 // rien sur ma propre Liste (la base ne le renvoie d'ailleurs jamais, INV-1).
-function renderHome(people, items, reservedBy, extras) {
+function renderHome(people, items, reservedBy, extras, contribs) {
   const container = $('home-list');
   container.replaceChildren();
   let total = 0;
@@ -436,7 +451,8 @@ function renderHome(people, items, reservedBy, extras) {
   for (const person of people) {
     const reserved = items.filter((i) => i.owner_id === person.id && reservedBy.get(i.id)?.reserved_by === me);
     const gifts = extras.filter((g) => g.recipient_id === person.id && g.author_id === me);
-    const count = reserved.length + gifts.length;
+    const joined = items.filter((i) => i.owner_id === person.id && contribs.get(i.id)?.some((c) => c.user_id === me));
+    const count = reserved.length + gifts.length + joined.length;
     if (!count) continue;
     total += count;
     recipients += 1;
@@ -451,6 +467,11 @@ function renderHome(people, items, reservedBy, extras) {
     for (const item of reserved) {
       list.append(el('li', { className: 'item' },
         el('span', { className: 'tag', textContent: 'Sur sa liste' }),
+        itemDetails(item)));
+    }
+    for (const item of joined) {
+      list.append(el('li', { className: 'item' },
+        el('span', { className: 'tag', textContent: 'Cadeau commun' }),
         itemDetails(item)));
     }
     for (const gift of gifts) {
@@ -493,8 +514,28 @@ const formatEuros = (n) => euros.format(n);
 // Ordre fixe des catégories (identique à la contrainte de la base) ; sans catégorie en dernier.
 const CATEGORIES = ['Livres', 'Mangas & BD', 'Lego', 'Jeux de société', 'Jeux vidéo',
   'Vêtements & accessoires', 'Sport & plein air', 'Sorties & expériences',
-  'Maison & tech', 'Cuisine', 'Loisirs créatifs', 'Autre'];
+  'Maison & tech', 'Cuisine', 'Loisirs créatifs', 'Beauté & bien-être', 'Autre'];
 const categoryRank = (c) => (c && CATEGORIES.includes(c) ? CATEGORIES.indexOf(c) : CATEGORIES.length);
+
+// Idée sans photo : une tuile avec l'icône de sa catégorie, pour des listes régulières.
+const CATEGORY_ICONS = { 'Livres': '📚', 'Mangas & BD': '💬', 'Lego': '🧱', 'Jeux de société': '🎲',
+  'Jeux vidéo': '🎮', 'Vêtements & accessoires': '🧣', 'Sport & plein air': '⚽', 'Sorties & expériences': '🎟️',
+  'Maison & tech': '💡', 'Cuisine': '🍳', 'Loisirs créatifs': '🎨', 'Beauté & bien-être': '🌸' };
+const imageUrl = (path) => supabase.storage.from('item-images').getPublicUrl(path).data.publicUrl;
+
+function itemThumb(item) {
+  if (!item.image_path) {
+    const tile = el('span', { className: 'thumb thumb-icon', textContent: CATEGORY_ICONS[item.category] ?? '🎁' });
+    tile.setAttribute('aria-hidden', 'true');
+    return tile;
+  }
+  const url = imageUrl(item.image_path);
+  // Agrandir = ouvrir la photo seule (800 px max) dans un nouvel onglet.
+  const link = el('a', { className: 'thumb', href: url, target: '_blank', rel: 'noopener' },
+    el('img', { src: url, alt: item.title, loading: 'lazy', decoding: 'async', width: 64, height: 64 }));
+  link.setAttribute('aria-label', `Agrandir la photo : ${item.title}`);
+  return link;
+}
 
 function itemDetails(item, { showCategory = true } = {}) {
   const parts = [el('span', { className: 'item-title', textContent: item.title })];
@@ -507,7 +548,7 @@ function itemDetails(item, { showCategory = true } = {}) {
     parts.push(el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', textContent: 'Voir le lien' }));
   }
   if (item.note) parts.push(el('span', { className: 'item-note', textContent: item.note }));
-  return el('div', { className: 'item-details' }, ...parts);
+  return el('div', { className: 'item-body' }, itemThumb(item), el('div', { className: 'item-details' }, ...parts));
 }
 
 function renderMine(items) {
@@ -536,7 +577,7 @@ function renderMine(items) {
   }
 }
 
-function renderFamily(people, items, names, reservedBy, extras) {
+function renderFamily(people, items, names, reservedBy, extras, contribs) {
   const container = $('family-lists');
   // Garde ouvertes les listes que l'utilisateur avait dépliées.
   const open = new Set([...container.querySelectorAll('details[open]')].map((d) => d.dataset.person));
@@ -570,6 +611,8 @@ function renderFamily(people, items, names, reservedBy, extras) {
       }
       const r = reservedBy.get(item.id);
       const by = r?.reserved_by;
+      const together = contribs.get(item.id) ?? [];
+      const joined = together.some((c) => c.user_id === me);
       let action;
       if (!r) {
         action = el('div', { className: 'actions' },
@@ -584,11 +627,28 @@ function renderFamily(people, items, names, reservedBy, extras) {
         );
       } else {
         // Réservation anonyme d'un autre : la base ne renvoie pas son nom.
-        action = el('span', { className: 'badge', textContent: by ? `Pris par ${names.get(by) ?? 'quelqu\'un'}` : 'Pris' });
+        action = el('div', { className: 'actions' },
+          el('span', { className: 'badge', textContent: by ? `Pris par ${names.get(by) ?? 'quelqu\'un'}` : 'Pris' }));
+        if (!joined) action.append(
+          button('Participer', (e) => contribute(item, false, e.currentTarget), undefined, `Participer au cadeau commun : « ${item.title} »`),
+          button('Anonyme', (e) => contribute(item, true, e.currentTarget), undefined, `Participer (anonyme) : « ${item.title} »`));
       }
+      // Ma participation reste annulable même si la réservation a été annulée entre-temps.
+      if (joined) action.append(
+        el('span', { className: 'badge badge-mine', textContent: 'Vous participez' }),
+        button('Me retirer', (e) => withdraw(item, e.currentTarget), undefined, `Ne plus participer : « ${item.title} »`));
       // Envoi en cours : boutons bloqués même si un rechargement redessine la liste entre-temps.
       if (pending.has(item.id)) for (const b of action.querySelectorAll('button')) b.disabled = true;
-      const li = el('li', { className: 'item' + (r ? ' is-reserved' : '') }, itemDetails(item, { showCategory: !grouped }), action);
+      const body = itemDetails(item, { showCategory: !grouped });
+      if (together.length) {
+        // Participant anonyme : la base ne renvoie pas son nom.
+        const anon = together.filter((c) => !c.user_id).length;
+        const who = together.filter((c) => c.user_id)
+          .map((c) => (c.user_id === me ? 'vous' : names.get(c.user_id) ?? 'quelqu\'un'));
+        if (anon) who.push(plural(anon, 'anonyme', 'anonymes'));
+        body.querySelector('.item-details').append(el('span', { className: 'participants', textContent: `Cadeau commun avec : ${who.join(', ')}` }));
+      }
+      const li = el('li', { className: 'item' + (r ? ' is-reserved' : '') }, body, action);
       li.dataset.id = item.id;
       list.append(li);
     }
@@ -725,12 +785,13 @@ function startEdit(item, li, editBtn) {
   f.note.value = item.note ?? '';
   f.category.value = item.category ?? '';
   f.price.value = item.price_eur ?? '';
+  form.querySelector('.check').hidden = !item.image_path;
   form.querySelector('[type=submit]').textContent = 'Enregistrer';
   closeEdit = () => { closeEdit = null; li.replaceChildren(...card); };
   form.querySelector('.actions').append(button('Annuler', () => { closeEdit(); editBtn.focus(); }));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!(await saveItem(form, item.id))) return;
+    if (!(await saveItem(form, item))) return;
     closeEdit = null; // enregistré : la liste peut être redessinée
     await load();
     $('my-items').querySelector(`[data-id="${CSS.escape(String(item.id))}"] .btn`)?.focus();
@@ -747,8 +808,21 @@ itemForm.addEventListener('submit', async (e) => {
   await load();
 });
 
-// Lit, vérifie et enregistre une idée : ajout (id absent) ou modification. Renvoie true si c'est fait.
-async function saveItem(form, id) {
+// Photo : redimensionnée dans le navigateur (800 px max, JPEG 0,8) avant l'envoi.
+async function resizeImage(file) {
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, 800 / Math.max(img.width, img.height));
+  const canvas = el('canvas', { width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff'; // PNG transparent : fond blanc plutôt que noir en JPEG
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob'))), 'image/jpeg', 0.8));
+}
+
+// Lit, vérifie et enregistre une idée : ajout (old absent) ou modification. Renvoie true si c'est fait.
+async function saveItem(form, old) {
+  const id = old?.id;
   const fields = form.elements; // évite les conflits avec form.id / form.title
   const row = {
     title: fields.title.value.trim(),
@@ -766,13 +840,39 @@ async function saveItem(form, id) {
     say('Le lien doit commencer par http:// ou https://');
     return false;
   }
+  const file = fields.image.files[0];
+  if (file) {
+    say('Envoi de la photo…');
+    let blob;
+    try {
+      blob = await resizeImage(file);
+    } catch (e) {
+      console.error(e);
+      say('Impossible de lire cette photo. Essayez une autre image.');
+      return false;
+    }
+    // Dossier à mon nom : seul endroit où la base me laisse écrire.
+    const path = `${me}/${crypto.randomUUID()}.jpg`;
+    const { error } = await supabase.storage.from('item-images').upload(path, blob, { contentType: 'image/jpeg' });
+    if (error) {
+      console.error(error);
+      say('Impossible d\'envoyer la photo. Réessayez.');
+      return false;
+    }
+    row.image_path = path;
+  } else if (fields.removeImage.checked) {
+    row.image_path = null;
+  }
   const { error } = id
     ? await supabase.from('items').update(row).eq('id', id)
     : await supabase.from('items').insert(row);
   if (error) {
+    if (row.image_path) supabase.storage.from('item-images').remove([row.image_path]); // pas d'orpheline
     say('Impossible d\'enregistrer. Réessayez.');
     return false;
   }
+  // Ancienne photo remplacée ou retirée : on la supprime (sans bloquer si ça échoue).
+  if (old?.image_path && 'image_path' in row) supabase.storage.from('item-images').remove([old.image_path]);
   say(id ? 'Idée modifiée.' : 'Idée ajoutée.');
   return true;
 }
@@ -781,6 +881,7 @@ async function removeItem(item) {
   // Même message pour toutes les idées : ne révèle pas si elle est réservée.
   if (!confirm('Attention, quelqu\'un a peut-être déjà acheté ce cadeau. Supprimer quand même ?')) return;
   const { error } = await supabase.from('items').delete().eq('id', item.id);
+  if (!error && item.image_path) supabase.storage.from('item-images').remove([item.image_path]);
   say(error ? 'Impossible de supprimer. Réessayez.' : 'Idée supprimée.');
   closeEdit?.();
   await load();
@@ -868,4 +969,21 @@ function unreserve(item, btn) {
   return writeReservation(item, btn,
     () => supabase.from('reservations').delete().eq('item_id', item.id),
     (error) => (error ? 'Impossible d\'annuler. Réessayez.' : 'Réservation annulée.'));
+}
+
+// ---------- Cadeau commun : participer / se retirer ----------
+
+function contribute(item, anonymous, btn) {
+  // user_id est rempli par la base (auth.uid()).
+  return writeReservation(item, btn,
+    () => supabase.from('contributions').insert({ item_id: item.id, anonymous }),
+    (error) => (error ? 'Impossible de participer. Réessayez.'
+      : `Vous participez à « ${item.title} »${anonymous ? ' (anonyme)' : ''}.`));
+}
+
+function withdraw(item, btn) {
+  // Filtre sur item_id seul : la politique de suppression limite à mes Participations.
+  return writeReservation(item, btn,
+    () => supabase.from('contributions').delete().eq('item_id', item.id),
+    (error) => (error ? 'Impossible de vous retirer. Réessayez.' : 'Participation retirée.'));
 }

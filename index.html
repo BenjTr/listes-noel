@@ -14,8 +14,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&amp;display=swap">
-  <link rel="stylesheet" href="style.css?v=13">
-  <script type="module" src="app.js?v=13"></script>
+  <link rel="stylesheet" href="style.css?v=14">
+  <script type="module" src="app.js?v=14"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Aller au contenu</a>
@@ -176,6 +176,7 @@
                 <option>Maison &amp; tech</option>
                 <option>Cuisine</option>
                 <option>Loisirs créatifs</option>
+                <option>Beauté &amp; bien-être</option>
                 <option>Autre</option>
               </select>
             </div>
@@ -183,6 +184,15 @@
               <label for="item-price">Prix estimé (€) <span class="optional">(facultatif)</span></label>
               <input id="item-price" name="price" type="number" min="0" max="999999.99" step="0.01" inputmode="decimal" autocomplete="off">
             </div>
+          </div>
+
+          <!-- Pas d'attribut capture : le téléphone propose appareil photo ou galerie. -->
+          <label for="item-image">Photo <span class="optional">(facultatif)</span></label>
+          <input id="item-image" name="image" type="file" accept="image/*">
+          <!-- Affiché par app.js seulement en modification d'une idée qui a une photo. -->
+          <div class="check" hidden>
+            <input id="item-image-remove" name="removeImage" type="checkbox">
+            <label for="item-image-remove">Retirer la photo actuelle</label>
           </div>
 
           <div class="actions">
