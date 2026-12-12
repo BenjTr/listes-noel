@@ -1,8 +1,10 @@
 # Listes de Noël en famille
 
 Petit site statique (HTML + CSS + JS, sans compilation) : chacun tient sa liste d'idées
-cadeaux, voit celles des autres et peut réserver un cadeau (« Je m'en occupe »).
-Le propriétaire d'une liste ne voit **jamais** qui a réservé ses cadeaux : c'est garanti
+cadeaux, voit celles des autres et peut réserver un cadeau (« Je m'en occupe ») ou
+signaler un cadeau surprise qui n'est pas sur la liste (« cadeau hors liste »).
+Le propriétaire d'une liste ne voit **jamais** qui a réservé ses cadeaux ni les cadeaux
+hors liste prévus pour lui : c'est garanti
 par la base de données (RLS Supabase), pas seulement par l'affichage.
 
 Fichiers :
@@ -10,6 +12,7 @@ Fichiers :
 - `index.html`, `style.css`, `app.js` : le site
 - `config.js` : URL et clé du projet Supabase (à remplir)
 - `supabase/schema.sql` : tables et règles de sécurité
+- `supabase/migrations/` : mises à jour à appliquer à une base déjà installée
 - `supabase/test_rls.sql` : vérification de la règle du secret
 
 ## Mise en place (une seule fois)
@@ -23,6 +26,11 @@ Fichiers :
 
 1. Dans le projet : **SQL Editor** > **New query**.
 2. Collez tout le contenu de `supabase/schema.sql` et cliquez **Run**.
+
+**Base déjà installée avec une ancienne version de `schema.sql`** (sans la table
+`extra_gifts`) : n'exécutez pas `schema.sql` à nouveau ; collez plutôt
+`supabase/migrations/001_cadeaux_hors_liste.sql` dans **SQL Editor** et cliquez **Run**
+(une seule fois suffit ; la relancer ne casse rien). Puis refaites l'étape 5.
 
 ### 3. Fermer les inscriptions publiques
 
@@ -44,7 +52,8 @@ Pour le corriger : **Table Editor** > `profiles` > modifiez `display_name` (ex. 
 ### 5. Vérifier la règle du secret (recommandé)
 
 **SQL Editor** > collez `supabase/test_rls.sql` > **Run**.
-Le résultat doit être `TOUS LES TESTS RLS SONT OK`. Le test crée deux comptes fictifs dans
+Le résultat doit être `TOUS LES TESTS RLS SONT OK`. Le test vérifie les réservations et les
+cadeaux hors liste ; il crée trois comptes fictifs dans
 une transaction annulée : rien n'est conservé.
 
 ### 6. Renseigner la configuration du site
@@ -69,9 +78,9 @@ Pour tester en local : le site utilise des modules JS, il faut donc un petit ser
   Chaque année vers **novembre**, ouvrez le dashboard Supabase et cliquez **Restore / Resume project**
   (quelques minutes), avant d'envoyer le lien à la famille.
 - **Pas de sauvegarde automatique.** À la fin de la saison, exportez les données :
-  **Table Editor** > chaque table (`profiles`, `items`, `reservations`) > **Export to CSV**.
-  Pensez aussi à vider les réservations avant la saison suivante si besoin
-  (SQL Editor : `delete from reservations;`).
+  **Table Editor** > chaque table (`profiles`, `items`, `reservations`, `extra_gifts`) > **Export to CSV**.
+  Pensez aussi à vider les réservations et les cadeaux hors liste avant la saison suivante si besoin
+  (SQL Editor : `delete from reservations; delete from extra_gifts;`).
 
 ## Mot de passe oublié
 

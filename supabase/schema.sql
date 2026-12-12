@@ -26,8 +26,21 @@ create table public.reservations (
   created_at timestamptz not null default now()
 );
 
+-- Cadeau hors liste : un membre (author) prévoit pour un autre (recipient)
+-- un cadeau surprise qui n'est pas sur sa liste. Pas de limite de nombre.
+create table public.extra_gifts (
+  id bigint generated always as identity primary key,
+  recipient_id uuid not null references public.profiles (id) on delete cascade,
+  author_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  note text check (note is null or char_length(note) <= 500),
+  created_at timestamptz not null default now(),
+  check (recipient_id <> author_id)
+);
+
 create index items_owner_id_idx on public.items (owner_id);
 create index reservations_reserved_by_idx on public.reservations (reserved_by);
+create index extra_gifts_recipient_id_idx on public.extra_gifts (recipient_id);
+create index extra_gifts_author_id_idx on public.extra_gifts (author_id);
 
 -- ---------------------------------------------------------------
 -- Profil créé automatiquement à la création d'un compte.
@@ -61,11 +74,13 @@ create trigger on_auth_user_created
 -- depuis le site (le propriétaire du projet les modifie dans le dashboard).
 -- ---------------------------------------------------------------
 
-revoke all on public.profiles, public.items, public.reservations from anon;
-revoke all on public.profiles, public.items, public.reservations from authenticated;
+revoke all on public.profiles, public.items, public.reservations, public.extra_gifts from anon;
+revoke all on public.profiles, public.items, public.reservations, public.extra_gifts from authenticated;
 grant select on public.profiles to authenticated;
 grant select, insert, update, delete on public.items to authenticated;
 grant select, insert, delete on public.reservations to authenticated;
+grant select, insert, delete on public.extra_gifts to authenticated;
+grant update (note) on public.extra_gifts to authenticated;   -- seule la note est modifiable
 
 -- ---------------------------------------------------------------
 -- RLS : activée sur toutes les tables
@@ -74,6 +89,7 @@ grant select, insert, delete on public.reservations to authenticated;
 alter table public.profiles enable row level security;
 alter table public.items enable row level security;
 alter table public.reservations enable row level security;
+alter table public.extra_gifts enable row level security;
 
 -- profiles : lecture par tout utilisateur connecté
 create policy "profiles_select" on public.profiles
@@ -130,3 +146,29 @@ create policy "reservations_insert_self_not_my_items" on public.reservations
 create policy "reservations_delete_own" on public.reservations
   for delete to authenticated
   using (reserved_by = (select auth.uid()));
+
+-- extra_gifts (cadeaux hors liste) : même secret que les réservations.
+-- Le destinataire ne voit JAMAIS ce qui est prévu pour lui, ni en lecture
+-- directe ni par jointure (la RLS filtre la table elle-même).
+-- Ne créez pas de VUE sur extra_gifts : une vue contourne la RLS par défaut.
+create policy "extra_gifts_select_not_for_me" on public.extra_gifts
+  for select to authenticated
+  using (recipient_id <> (select auth.uid()));
+
+-- Déclarer : en mon nom, pour quelqu'un d'autre que moi.
+create policy "extra_gifts_insert_self_not_for_me" on public.extra_gifts
+  for insert to authenticated
+  with check (
+    author_id = (select auth.uid())
+    and recipient_id <> (select auth.uid())
+  );
+
+-- Modifier / annuler : seulement l'auteur.
+create policy "extra_gifts_update_own" on public.extra_gifts
+  for update to authenticated
+  using (author_id = (select auth.uid()))
+  with check (author_id = (select auth.uid()));
+
+create policy "extra_gifts_delete_own" on public.extra_gifts
+  for delete to authenticated
+  using (author_id = (select auth.uid()));

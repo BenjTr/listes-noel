@@ -143,6 +143,7 @@ form .actions .btn-secondary { margin-top: 1rem; }
 
 .badge {
   align-self: flex-start;
+  overflow-wrap: anywhere;
   padding: 0.25rem 0.6rem;
   border-radius: 999px;
   background: #eef0f2;
@@ -157,12 +158,19 @@ form .actions .btn-secondary { margin-top: 1rem; }
 .person { padding: 0; }
 .person summary {
   min-height: 44px;
+  overflow-wrap: anywhere;
   padding: 0.75rem 1rem;
   font-weight: 600;
   font-size: 1.1rem;
   cursor: pointer;
 }
 .person .items { padding: 0 1rem 0.5rem; }
+
+/* Cadeaux hors liste, en bas de la liste de chaque personne */
+.extras { padding: 0.75rem 1rem 1rem; border-top: 1px solid var(--border); }
+.extras h3 { font-size: 1rem; }
+.person .extras .items { padding: 0; margin-bottom: 0.5rem; }
+.extra-form { width: 100%; margin-top: 0.5rem; }
 
 /* Écrans plus larges : actions à droite */
 @media (min-width: 36rem) {

@@ -84,13 +84,15 @@ logoutBtn.addEventListener('click', async () => {
 // ---------- Chargement des données ----------
 
 async function load() {
-  const [profiles, items, reservations] = await Promise.all([
+  const [profiles, items, reservations, extras] = await Promise.all([
     supabase.from('profiles').select('id, display_name').order('display_name'),
     supabase.from('items').select('id, owner_id, title, url, note').order('created_at'),
     // La base ne renvoie JAMAIS les réservations sur mes propres cadeaux (RLS).
     supabase.from('reservations').select('item_id, reserved_by'),
+    // Idem : jamais les cadeaux hors liste prévus pour moi (RLS).
+    supabase.from('extra_gifts').select('id, recipient_id, author_id, note').order('created_at'),
   ]);
-  const error = profiles.error || items.error || reservations.error;
+  const error = profiles.error || items.error || reservations.error || extras.error;
   if (error) {
     say('Erreur de chargement. Réessayez dans un instant.');
     return;
@@ -100,7 +102,7 @@ async function load() {
   const reservedBy = new Map(reservations.data.map((r) => [r.item_id, r.reserved_by]));
 
   renderMine(items.data.filter((i) => i.owner_id === me));
-  renderFamily(profiles.data.filter((p) => p.id !== me), items.data, names, reservedBy);
+  renderFamily(profiles.data.filter((p) => p.id !== me), items.data, names, reservedBy, extras.data);
 }
 
 function itemDetails(item) {
@@ -133,7 +135,7 @@ function renderMine(items) {
   }
 }
 
-function renderFamily(people, items, names, reservedBy) {
+function renderFamily(people, items, names, reservedBy, extras) {
   const container = $('family-lists');
   // Garde ouvertes les listes que l'utilisateur avait dépliées.
   const open = new Set([...container.querySelectorAll('details[open]')].map((d) => d.dataset.person));
@@ -162,10 +164,77 @@ function renderFamily(people, items, names, reservedBy) {
     const details = el('details', { className: 'card person', open: open.has(person.id) },
       el('summary', {}, `${person.display_name} (${theirs.length})`),
       list,
+      renderExtras(person, extras.filter((g) => g.recipient_id === person.id), names),
     );
     details.dataset.person = person.id;
     container.append(details);
   }
+}
+
+// Cadeaux hors liste prévus pour une personne (jamais affichés au destinataire).
+function renderExtras(person, gifts, names) {
+  const box = el('div', { className: 'extras' },
+    el('h3', { textContent: 'Cadeaux hors liste' }));
+  const list = el('ul', { className: 'items' });
+  for (const gift of gifts) {
+    const mine = gift.author_id === me;
+    const who = mine ? 'Prévu par vous' : `Prévu par ${names.get(gift.author_id) ?? 'quelqu\'un'}`;
+    const info = el('div', { className: 'item-details' },
+      el('span', { className: 'item-title', textContent: who }),
+      gift.note ? el('span', { className: 'item-note', textContent: gift.note }) : null,
+    );
+    const li = el('li', { className: 'item' }, info);
+    if (mine) {
+      li.append(el('div', { className: 'actions' },
+        button('Modifier', () => li.replaceChildren(extraForm(person, gift)), undefined,
+          `Modifier mon cadeau hors liste pour ${person.display_name}`),
+        button('Annuler', () => removeExtra(gift), undefined,
+          `Annuler mon cadeau hors liste pour ${person.display_name}`),
+      ));
+    }
+    list.append(li);
+  }
+  if (gifts.length) box.append(list);
+  const add = button('J\'offre un cadeau hors liste', () => add.replaceWith(extraForm(person)), 'btn btn-secondary',
+    `J'offre un cadeau hors liste à ${person.display_name}`);
+  box.append(add);
+  return box;
+}
+
+// Formulaire de cadeau hors liste : création (gift absent) ou modification.
+function extraForm(person, gift) {
+  const form = el('form', { className: 'extra-form' });
+  const noteId = `extra-note-${person.id}-${gift?.id ?? 'new'}`;
+  const note = el('input', { id: noteId, name: 'note', type: 'text', maxLength: 500, autocomplete: 'off', value: gift?.note ?? '' });
+  const label = el('label', { htmlFor: noteId }, 'Note ',
+    el('span', { className: 'optional', textContent: `(facultatif, visible par tous sauf ${person.display_name})` }));
+  const submit = el('button', { type: 'submit', className: 'btn btn-primary', textContent: gift ? 'Enregistrer' : 'Valider' });
+  form.append(label, note,
+    el('div', { className: 'actions' },
+      submit,
+      button('Annuler', () => load()),
+    ),
+  );
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    submit.disabled = true;
+    const value = note.value.trim() || null;
+    const { error } = gift
+      ? await supabase.from('extra_gifts').update({ note: value }).eq('id', gift.id)
+      : await supabase.from('extra_gifts').insert({ recipient_id: person.id, note: value });
+    say(error ? 'Impossible d\'enregistrer. Réessayez.'
+      : gift ? 'Cadeau hors liste modifié.' : `Cadeau hors liste noté pour ${person.display_name}.`);
+    await load();
+  });
+  setTimeout(() => note.focus(), 0);
+  return form;
+}
+
+async function removeExtra(gift) {
+  const { error } = await supabase.from('extra_gifts').delete()
+    .eq('id', gift.id).eq('author_id', me);
+  say(error ? 'Impossible d\'annuler. Réessayez.' : 'Cadeau hors liste annulé.');
+  await load();
 }
 
 // ---------- Ma liste : ajouter / modifier / supprimer ----------
@@ -217,7 +286,8 @@ itemForm.addEventListener('submit', async (e) => {
 });
 
 async function removeItem(item) {
-  if (!confirm(`Supprimer « ${item.title} » de votre liste ?`)) return;
+  // Même message pour toutes les idées : ne révèle pas si elle est réservée.
+  if (!confirm('Attention, quelqu\'un a peut-être déjà acheté ce cadeau. Supprimer quand même ?')) return;
   const { error } = await supabase.from('items').delete().eq('id', item.id);
   say(error ? 'Impossible de supprimer. Réessayez.' : 'Idée supprimée.');
   if (fields.id.value === String(item.id)) resetForm();
