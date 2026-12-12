@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=3'; // bumper ?v= à chaque déploiement (voir README)
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=4'; // bumper ?v= à chaque déploiement (voir README)
 
 // Lien de réinitialisation expiré ou déjà utilisé : Supabase renvoie une erreur dans l'URL.
 // Lue avant createClient, puis l'URL est nettoyée.
@@ -29,8 +29,12 @@ let me = null; // id de l'utilisateur connecté
 let recovering = false; // retour par un lien de réinitialisation : nouveau mot de passe à choisir
 let personToOpen = null; // liste à déplier en arrivant sur « Famille » depuis l'accueil
 
+// Ton du message, pour le style seulement : « … » = en cours, échec = erreur, sinon info.
+const ERROR_WORDS = /impossible|erreur|trop tard|refusée|incorrect|correspondent pas|trop court|doit /i;
+
 function say(message) {
   statusEl.textContent = message;
+  statusEl.dataset.tone = !message ? '' : message.endsWith('…') ? 'busy' : ERROR_WORDS.test(message) ? 'error' : 'info';
 }
 
 function el(tag, props = {}, ...children) {
