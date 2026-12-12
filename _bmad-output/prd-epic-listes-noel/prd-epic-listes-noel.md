@@ -31,7 +31,7 @@ sources: [README.md, app.js, index.html, supabase/schema.sql, supabase/test_rls.
   - **Membre :** adulte de la famille avec un compte.
   - **Organisateur :** personne qui administre le site et la base ; crée les Profils et saisit les E-mails autorisés.
   - **Liste :** idées d'un Membre.
-  - **Idée :** titre, lien facultatif, note facultative.
+  - **Idée :** titre, lien facultatif, note facultative, prix estimé facultatif, catégorie facultative.
   - **Réservation :** un Membre indique qu'il s'occupe d'une Idée d'un autre Membre.
   - **Cadeau hors liste :** un Membre indique qu'il offre à un autre Membre un cadeau qui n'est pas sur sa Liste, sans préciser lequel.
   - **Profil :** un des 8 prénoms créés à l'avance par l'Organisateur, qu'un Membre réclame une seule fois.
@@ -48,8 +48,8 @@ sources: [README.md, app.js, index.html, supabase/schema.sql, supabase/test_rls.
 ## Journeys and flows
 
 - **UJ-0 — Je réclame mon nom :** un Membre se connecte ; tant qu'il n'a pas de Profil, il ne voit aucune Liste ; il voit les Profils non réclamés, choisit son prénom, répond oui à « Êtes-vous sûr d'être <prénom> ? » ; son Profil est alors verrouillé sur son compte. (REQ-01, REQ-19, REQ-20, REQ-21, REQ-22, REQ-23, REQ-25)
-- **UJ-1 — Je fais ma liste :** un Membre se connecte sur son téléphone, ajoute des Idées avec titre, lien, note ; il les modifie ou les supprime après un avertissement ; il ne voit jamais les Réservations. (REQ-01, REQ-02, REQ-03, REQ-04, REQ-13, REQ-14, REQ-15, REQ-18, REQ-24, REQ-26)
-- **UJ-2 — Je réserve une Idée :** un Membre ouvre la Liste d'un autre, voit les Idées libres et celles marquées « Pris par <prénom> », clique « Je m'en occupe » ; il peut annuler. (REQ-05, REQ-06, REQ-07, REQ-08, REQ-09, REQ-13)
+- **UJ-1 — Je fais ma liste :** un Membre se connecte sur son téléphone, ajoute des Idées avec titre, lien, note, prix estimé et catégorie ; il les modifie ou les supprime après un avertissement ; il ne voit jamais les Réservations. (REQ-01, REQ-02, REQ-03, REQ-04, REQ-13, REQ-14, REQ-15, REQ-18, REQ-24, REQ-26, REQ-31, REQ-32)
+- **UJ-2 — Je réserve une Idée :** un Membre ouvre la Liste d'un autre, voit les Idées libres et celles marquées « Pris par <prénom> », rangées par catégorie avec leur prix estimé, clique « Je m'en occupe » ; il peut annuler. (REQ-05, REQ-06, REQ-07, REQ-08, REQ-09, REQ-13, REQ-31, REQ-32)
 - **UJ-3 — J'offre un Cadeau hors liste :** un Membre indique sur la Liste d'un autre qu'il a prévu un cadeau surprise sans préciser lequel, avec une note facultative ; les autres Membres voient le Cadeau hors liste et la note, jamais le destinataire. (REQ-10, REQ-11, REQ-12, REQ-13)
 - **UJ-4 — Je retrouve mon accès :** un Membre clique « Mot de passe oublié » sur l'écran de connexion, saisit son e-mail, reçoit un lien et choisit un nouveau mot de passe ; un lien expiré ou déjà utilisé est refusé et il en demande un nouveau. (REQ-27, REQ-28, REQ-29, REQ-30)
 
@@ -65,6 +65,7 @@ sources: [README.md, app.js, index.html, supabase/schema.sql, supabase/test_rls.
 | Le propriétaire essaie de réserver sa propre Idée | Refus sans révéler si elle est déjà réservée (REQ-09). |
 | Titre vide ou de plus de 200 caractères ; note de plus de 500 caractères | Refusé (REQ-03, REQ-24). |
 | Lien qui ne commence pas par http(s) | Refusé (REQ-15). |
+| Prix estimé négatif ou catégorie hors de la liste fixe | Refusé (REQ-31, REQ-32). |
 | Mot de passe oublié | Le Membre demande un lien de réinitialisation depuis l'écran de connexion et choisit un nouveau mot de passe (REQ-27, REQ-29). |
 | Réinitialisation demandée pour une adresse inconnue | Même message de confirmation qu'une adresse connue (REQ-28). |
 | Lien de réinitialisation expiré ou déjà utilisé | Refusé ; le site propose d'en demander un nouveau (REQ-30). |
@@ -105,6 +106,8 @@ sources: [README.md, app.js, index.html, supabase/schema.sql, supabase/test_rls.
 - **REQ-28 — Adresse inconnue :** Si l'adresse saisie est inconnue, alors le site doit afficher le même message de confirmation que pour une adresse connue.
 - **REQ-29 — Nouveau mot de passe :** Quand un Membre ouvre un lien de réinitialisation valide, le site doit lui permettre de choisir un nouveau mot de passe.
 - **REQ-30 — Lien périmé :** Si un lien de réinitialisation a expiré ou a déjà servi, alors le site doit le refuser et proposer d'en demander un nouveau.
+- **REQ-31 — Prix estimé :** Le site doit permettre au propriétaire d'indiquer pour chaque Idée un prix estimé facultatif en euros (≥ 0), visible par tous les Membres, et doit afficher sur l'accueil d'un Membre le total estimé des prix des Idées qu'il a réservées.
+- **REQ-32 — Catégorie :** Le site doit permettre au propriétaire de choisir pour chaque Idée une catégorie facultative parmi une liste fixe (Livres, Mangas & BD, Lego, Jeux de société, Jeux vidéo, Vêtements & accessoires, Sport & plein air, Sorties & expériences, Maison & tech, Cuisine, Loisirs créatifs, Autre), et doit ranger les Idées de chaque Liste par catégorie.
 
 ## Instrumentation
 
@@ -118,7 +121,8 @@ sources: [README.md, app.js, index.html, supabase/schema.sql, supabase/test_rls.
 - **S2 — La famille utilise le site sur téléphone, en ligne :** UJ-1, UJ-2 ; vérification de bout en bout du code existant, test de sécurité de la base sur les Réservations, mise en ligne, 8 Profils créés par l'Organisateur ; REQ-01 à REQ-09, REQ-13 et REQ-16 pour les Réservations, REQ-14, REQ-15, REQ-17, REQ-18, REQ-24, REQ-26. REQ-18 se livre juste après la mise en ligne du reste de S2.
 - **S3 — Je réclame mon Profil :** UJ-0 ; REQ-19, REQ-20, REQ-21, REQ-22, REQ-23, REQ-25.
 - **S4 — Je retrouve mon accès :** UJ-4 ; REQ-27, REQ-28, REQ-29, REQ-30.
-- **Ordre de livraison si le temps manque :** S2 (site existant en ligne) → REQ-18 avertissement → S1 hors liste → S3 réclamation → S4 mot de passe oublié ; en repli de S3, Benjamin crée les 8 comptes lui-même et l'inscription publique reste fermée (REQ-25 tenu : aucune création de compte possible) ; en repli de S4, Benjamin change le mot de passe lui-même dans l'administration de la base.
+- **S5 — Prix et catégories :** UJ-1, UJ-2 ; REQ-31, REQ-32 ; migration 003 à appliquer à la base installée.
+- **Ordre de livraison si le temps manque :** S2 (site existant en ligne) → REQ-18 avertissement → S1 hors liste → S3 réclamation → S4 mot de passe oublié → S5 prix et catégories ; en repli de S3, Benjamin crée les 8 comptes lui-même et l'inscription publique reste fermée (REQ-25 tenu : aucune création de compte possible) ; en repli de S4, Benjamin change le mot de passe lui-même dans l'administration de la base.
 
 ### 100% REQ Coverage Matrix
 
@@ -154,6 +158,8 @@ sources: [README.md, app.js, index.html, supabase/schema.sql, supabase/test_rls.
 | REQ-28 | S4 |
 | REQ-29 | S4 |
 | REQ-30 | S4 |
+| REQ-31 | S5 |
+| REQ-32 | S5 |
 | OKR-1 | S2 |
 | OKR-2 | S2, S1 |
 | INV-1 | S2, S1 |

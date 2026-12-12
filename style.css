@@ -140,7 +140,7 @@ form label {
 form label:first-of-type { margin-top: 0; }
 form h3 + input[type="hidden"] + label { margin-top: 0.75rem; }
 
-input {
+input, select {
   width: 100%;
   min-height: 48px;
   padding: 0.55rem 0.8rem;
@@ -150,7 +150,13 @@ input {
   border: 1px solid var(--field);
   border-radius: var(--radius-sm);
 }
-input:focus-visible { border-color: var(--focus); }
+input:focus-visible, select:focus-visible { border-color: var(--focus); }
+
+/* Catégorie + prix : côte à côte sur écran large. */
+form .field-row label { margin-top: 0.9rem; }
+@media (min-width: 36rem) {
+  .field-row { display: grid; grid-template-columns: 2fr 1fr; gap: 0 0.75rem; }
+}
 input::placeholder { color: #857a6e; }
 
 /* ---------- Boutons : cibles tactiles >= 44px ---------- */
@@ -322,6 +328,36 @@ form .actions { margin-top: 1.25rem; }
 }
 .item a:hover { color: var(--pine-dark); }
 .is-reserved .item-title { color: var(--muted); }
+
+/* Catégorie (pastille) et prix estimé */
+.item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.chip {
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.price { color: var(--muted); font-size: 0.95rem; font-weight: 600; }
+
+/* Famille : intertitre de catégorie dans la liste d'une personne */
+.category-heading {
+  padding: 0.75rem 0 0.15rem;
+  color: var(--pine-dark);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.category-heading + .item { border-top: 0; }
+
+/* Accueil : budget estimé */
+.budget {
+  margin: -0.5rem 0 1rem;
+  font-weight: 600;
+  color: var(--pine-dark);
+}
 
 .badge {
   align-self: flex-start;

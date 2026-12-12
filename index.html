@@ -6,8 +6,10 @@
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#f6f1e9">
   <title>Listes de Noël</title>
-  <link rel="stylesheet" href="style.css">
-  <script type="module" src="app.js"></script>
+  <link rel="icon" href="data:,">
+  <!-- Bumper ?v= à chaque déploiement (voir README) : évite un vieux style.css / app.js en cache. -->
+  <link rel="stylesheet" href="style.css?v=3">
+  <script type="module" src="app.js?v=3"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Aller au contenu</a>
@@ -122,6 +124,7 @@
       <section id="view-accueil" class="view" data-view="accueil" aria-labelledby="home-title">
         <h2 id="home-title" tabindex="-1">Mes cadeaux à offrir</h2>
         <p id="home-summary" class="hint"></p>
+        <p id="home-budget" class="budget" hidden></p>
         <div id="home-list"></div>
       </section>
 
@@ -139,8 +142,33 @@
           <label for="item-url">Lien <span class="optional">(facultatif)</span></label>
           <input id="item-url" name="url" type="url" inputmode="url" placeholder="https://…" autocomplete="off">
 
-          <label for="item-note">Note ou prix <span class="optional">(facultatif)</span></label>
+          <label for="item-note">Note <span class="optional">(facultatif)</span></label>
           <input id="item-note" name="note" type="text" maxlength="500" autocomplete="off">
+
+          <div class="field-row">
+            <div>
+              <label for="item-category">Catégorie <span class="optional">(facultatif)</span></label>
+              <select id="item-category" name="category">
+                <option value="">— Aucune —</option>
+                <option>Livres</option>
+                <option>Mangas &amp; BD</option>
+                <option>Lego</option>
+                <option>Jeux de société</option>
+                <option>Jeux vidéo</option>
+                <option>Vêtements &amp; accessoires</option>
+                <option>Sport &amp; plein air</option>
+                <option>Sorties &amp; expériences</option>
+                <option>Maison &amp; tech</option>
+                <option>Cuisine</option>
+                <option>Loisirs créatifs</option>
+                <option>Autre</option>
+              </select>
+            </div>
+            <div>
+              <label for="item-price">Prix estimé (€) <span class="optional">(facultatif)</span></label>
+              <input id="item-price" name="price" type="number" min="0" max="999999.99" step="0.01" inputmode="decimal" autocomplete="off">
+            </div>
+          </div>
 
           <div class="actions">
             <button type="submit" class="btn btn-primary" id="item-submit">Ajouter</button>

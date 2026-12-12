@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=3'; // bumper ?v= à chaque déploiement (voir README)
 
 // Lien de réinitialisation expiré ou déjà utilisé : Supabase renvoie une erreur dans l'URL.
 // Lue avant createClient, puis l'URL est nettoyée.
@@ -259,7 +259,7 @@ logoutBtn.addEventListener('click', async () => {
 async function load() {
   const [profiles, items, reservations, extras] = await Promise.all([
     supabase.from('profiles').select('id, display_name').order('display_name'),
-    supabase.from('items').select('id, owner_id, title, url, note').order('created_at'),
+    supabase.from('items').select('id, owner_id, title, url, note, price_eur, category').order('created_at'),
     // La base ne renvoie JAMAIS les réservations sur mes propres cadeaux (RLS).
     supabase.from('reservations').select('item_id, reserved_by'),
     // Idem : jamais les cadeaux hors liste prévus pour moi (RLS).
@@ -310,6 +310,8 @@ function renderHome(people, items, reservedBy, extras) {
   container.replaceChildren();
   let total = 0;
   let recipients = 0;
+  let budget = 0;
+  let priced = 0;
   for (const person of people) {
     const reserved = items.filter((i) => i.owner_id === person.id && reservedBy.get(i.id) === me);
     const gifts = extras.filter((g) => g.recipient_id === person.id && g.author_id === me);
@@ -317,6 +319,12 @@ function renderHome(people, items, reservedBy, extras) {
     if (!count) continue;
     total += count;
     recipients += 1;
+    for (const item of reserved) {
+      if (item.price_eur != null) {
+        budget += Number(item.price_eur);
+        priced += 1;
+      }
+    }
 
     const list = el('ul', { className: 'items' });
     for (const item of reserved) {
@@ -342,6 +350,11 @@ function renderHome(people, items, reservedBy, extras) {
   }
 
   const summary = $('home-summary');
+  const budgetEl = $('home-budget');
+  budgetEl.hidden = !priced;
+  budgetEl.textContent = priced
+    ? `Budget estimé : ≈ ${formatEuros(budget)} (estimation, d'après ${plural(priced, 'idée réservée avec un prix', 'idées réservées avec un prix')})`
+    : '';
   if (!total) {
     summary.textContent = '';
     container.append(el('div', { className: 'card empty-state' },
@@ -353,8 +366,21 @@ function renderHome(people, items, reservedBy, extras) {
   summary.textContent = `${plural(total, 'cadeau prévu', 'cadeaux prévus')} pour ${plural(recipients, 'personne', 'personnes')}.`;
 }
 
-function itemDetails(item) {
+const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2, minimumFractionDigits: 0 });
+const formatEuros = (n) => euros.format(n);
+
+// Ordre fixe des catégories (identique à la contrainte de la base) ; sans catégorie en dernier.
+const CATEGORIES = ['Livres', 'Mangas & BD', 'Lego', 'Jeux de société', 'Jeux vidéo',
+  'Vêtements & accessoires', 'Sport & plein air', 'Sorties & expériences',
+  'Maison & tech', 'Cuisine', 'Loisirs créatifs', 'Autre'];
+const categoryRank = (c) => (c && CATEGORIES.includes(c) ? CATEGORIES.indexOf(c) : CATEGORIES.length);
+
+function itemDetails(item, { showCategory = true } = {}) {
   const parts = [el('span', { className: 'item-title', textContent: item.title })];
+  const meta = [];
+  if (showCategory && item.category) meta.push(el('span', { className: 'chip', textContent: item.category }));
+  if (item.price_eur != null) meta.push(el('span', { className: 'price', textContent: `≈ ${formatEuros(Number(item.price_eur))}` }));
+  if (meta.length) parts.push(el('span', { className: 'item-meta' }, ...meta));
   const url = item.url && safeUrl(item.url);
   if (url) {
     parts.push(el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', textContent: 'Voir le lien' }));
@@ -389,12 +415,21 @@ function renderFamily(people, items, names, reservedBy, extras) {
   const open = new Set([...container.querySelectorAll('details[open]')].map((d) => d.dataset.person));
   container.replaceChildren();
   for (const person of people) {
-    const theirs = items.filter((i) => i.owner_id === person.id);
+    // Triées par catégorie puis par ordre d'ajout (tri stable : items arrive déjà par created_at).
+    const theirs = items.filter((i) => i.owner_id === person.id)
+      .sort((a, b) => categoryRank(a.category) - categoryRank(b.category));
+    const grouped = theirs.some((i) => i.category);
     const list = el('ul', { className: 'items' });
     if (!theirs.length) {
       list.append(el('li', { className: 'empty', textContent: 'Rien pour l\'instant.' }));
     }
+    let lastCategory;
     for (const item of theirs) {
+      const category = item.category || 'Sans catégorie';
+      if (grouped && category !== lastCategory) {
+        list.append(el('li', { className: 'category-heading', textContent: category }));
+        lastCategory = category;
+      }
       const by = reservedBy.get(item.id);
       let action;
       if (!by) {
@@ -407,7 +442,7 @@ function renderFamily(people, items, names, reservedBy, extras) {
       } else {
         action = el('span', { className: 'badge', textContent: `Pris par ${names.get(by) ?? 'quelqu\'un'}` });
       }
-      list.append(el('li', { className: 'item' + (by ? ' is-reserved' : '') }, itemDetails(item), action));
+      list.append(el('li', { className: 'item' + (by ? ' is-reserved' : '') }, itemDetails(item, { showCategory: !grouped }), action));
     }
     const details = el('details', { className: 'card person', open: open.has(person.id) },
       el('summary', {}, `${person.display_name} (${theirs.length})`),
@@ -521,6 +556,8 @@ function startEdit(item) {
   fields.title.value = item.title;
   fields.url.value = item.url ?? '';
   fields.note.value = item.note ?? '';
+  fields.category.value = item.category ?? '';
+  fields.price.value = item.price_eur ?? '';
   $('item-form-title').textContent = 'Modifier l\'idée';
   $('item-submit').textContent = 'Enregistrer';
   $('item-cancel').hidden = false;
@@ -544,8 +581,14 @@ itemForm.addEventListener('submit', async (e) => {
     title: fields.title.value.trim(),
     url: fields.url.value.trim() || null,
     note: fields.note.value.trim() || null,
+    category: fields.category.value || null,
+    price_eur: fields.price.value === '' ? null : Math.round(Number(fields.price.value) * 100) / 100,
   };
   if (!row.title) return;
+  if (fields.price.validity.badInput || row.price_eur != null && !(row.price_eur >= 0 && row.price_eur < 1000000)) {
+    say('Le prix estimé doit être un nombre positif.');
+    return;
+  }
   if (row.url && !safeUrl(row.url)) {
     say('Le lien doit commencer par http:// ou https://');
     return;

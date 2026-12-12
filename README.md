@@ -40,6 +40,9 @@ compte) : collez `supabase/migrations/002_reclamation_profil.sql` dans **SQL Edi
 cliquez **Run** (après la 001 si besoin ; la relancer ne casse rien). Les profils déjà
 existants deviennent des Profils déjà réclamés. Une nouvelle installation n'en a pas besoin.
 
+Puis, pour le prix estimé et la catégorie des Idées, collez de même
+`supabase/migrations/003_prix_categorie.sql` (relançable sans dégât).
+
 ### 4. Saisir les Profils et les E-mails autorisés
 
 Uniquement dans **SQL Editor**, jamais dans un fichier du dépôt (données personnelles).
@@ -100,6 +103,7 @@ Cette clé est publique par conception ; ne mettez **jamais** la clé `service_r
 1. Créez un dépôt GitHub et poussez-y ces fichiers (avec `config.js` rempli).
 2. Dépôt > **Settings** > **Pages** > **Source : Deploy from a branch**, branche `main`, dossier `/ (root)`.
 3. Après une minute, le site est sur `https://VOTRE-PSEUDO.github.io/NOM-DU-DEPOT/`.
+   À chaque déploiement, augmentez le numéro de version `?v=N` (dans `index.html` pour `style.css` et `app.js`, et dans `app.js` pour `config.js`) pour éviter un vieux fichier en cache.
 4. Dans Supabase > **Authentication** > **URL Configuration**, mettez cette adresse dans **Site URL**.
 
 Pour tester en local : le site utilise des modules JS, il faut donc un petit serveur

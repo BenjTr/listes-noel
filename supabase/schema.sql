@@ -16,6 +16,12 @@ create table public.items (
   title text not null check (char_length(title) between 1 and 200),
   url text check (url is null or url ~* '^https?://'),
   note text check (note is null or char_length(note) <= 500),
+  price_eur numeric(8,2) check (price_eur is null or price_eur >= 0),   -- prix estimé (REQ-31)
+  category text check (category is null or category in (                -- catégorie (REQ-32)
+    'Livres', 'Mangas & BD', 'Lego', 'Jeux de société', 'Jeux vidéo',
+    'Vêtements & accessoires', 'Sport & plein air', 'Sorties & expériences',
+    'Maison & tech', 'Cuisine', 'Loisirs créatifs', 'Autre'
+  )),
   created_at timestamptz not null default now()
 );
 
