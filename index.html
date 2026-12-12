@@ -20,6 +20,10 @@
     <!-- Connexion -->
     <section id="login-view" aria-labelledby="login-title" hidden>
       <h2 id="login-title">Connexion</h2>
+      <div id="link-expired" class="card" hidden>
+        <p>Ce lien a expiré ou a déjà servi.</p>
+        <button type="button" id="link-expired-retry" class="btn btn-primary">Demander un nouveau lien</button>
+      </div>
       <form id="login-form" class="card">
         <label for="email">E-mail</label>
         <input id="email" name="email" type="email" autocomplete="username" inputmode="email" required>
@@ -27,7 +31,22 @@
         <label for="password">Mot de passe</label>
         <input id="password" name="password" type="password" autocomplete="current-password" required>
 
-        <button type="submit" class="btn btn-primary">Se connecter</button>
+        <div class="actions">
+          <button type="submit" class="btn btn-primary">Se connecter</button>
+          <button type="button" id="forgot-open" class="btn btn-secondary">Mot de passe oublié ?</button>
+        </div>
+      </form>
+
+      <form id="forgot-form" class="card" aria-labelledby="forgot-title" hidden>
+        <h3 id="forgot-title">Mot de passe oublié</h3>
+        <p class="hint">Saisissez votre e-mail : vous recevrez un lien pour choisir un nouveau mot de passe.</p>
+        <label for="forgot-email">E-mail</label>
+        <input id="forgot-email" name="email" type="email" autocomplete="username" inputmode="email" required>
+
+        <div class="actions">
+          <button type="submit" class="btn btn-primary">Envoyer le lien</button>
+          <button type="button" id="forgot-cancel" class="btn btn-secondary">Annuler</button>
+        </div>
       </form>
 
       <h2 id="signup-title">Créer mon compte</h2>
@@ -40,6 +59,20 @@
         <input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="6" required>
 
         <button type="submit" class="btn btn-primary">Créer mon compte</button>
+      </form>
+    </section>
+
+    <!-- Nouveau mot de passe (retour par le lien de l'e-mail) -->
+    <section id="reset-view" aria-labelledby="reset-title" hidden>
+      <h2 id="reset-title">Choisissez un nouveau mot de passe</h2>
+      <form id="reset-form" class="card">
+        <label for="reset-password">Nouveau mot de passe <span class="optional">(6 caractères minimum)</span></label>
+        <input id="reset-password" name="password" type="password" autocomplete="new-password" minlength="6" required>
+
+        <label for="reset-confirm">Confirmez le mot de passe</label>
+        <input id="reset-confirm" name="confirm" type="password" autocomplete="new-password" minlength="6" required>
+
+        <button type="submit" class="btn btn-primary">Enregistrer le mot de passe</button>
       </form>
     </section>
 

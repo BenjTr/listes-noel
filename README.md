@@ -117,8 +117,19 @@ Pour tester en local : le site utilise des modules JS, il faut donc un petit ser
 
 ## Mot de passe oublié
 
-Il n'y a pas de bouton « mot de passe oublié ». L'organisateur peut définir un nouveau mot de passe
-dans **SQL Editor** :
+Sur l'écran de connexion, **Mot de passe oublié ?** envoie un lien par e-mail ; en l'ouvrant,
+la personne choisit un nouveau mot de passe. Deux réglages Supabase sont nécessaires :
+
+1. **SMTP personnalisé** (fournisseur à choisir) : **Authentication** > **Emails** > **SMTP Settings**.
+   L'envoi intégré à Supabase est limité à quelques e-mails par heure et réservé aux adresses
+   de l'équipe du projet : sans SMTP personnalisé, les e-mails n'arrivent pas à la famille.
+2. **Authentication** > **URL Configuration** : l'adresse du site (ex.
+   `https://VOTRE-PSEUDO.github.io/NOM-DU-DEPOT/`) dans **Site URL** **et** dans **Redirect URLs**
+   (ajoutez aussi `http://localhost:8000/` pour tester en local). Sinon le lien renvoie ailleurs.
+
+Un lien expiré ou déjà utilisé est refusé ; le site propose d'en demander un nouveau.
+
+En secours, l'organisateur peut définir un nouveau mot de passe dans **SQL Editor** :
 
 ```sql
 update auth.users

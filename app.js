@@ -1,6 +1,12 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 
+// Lien de réinitialisation expiré ou déjà utilisé : Supabase renvoie une erreur dans l'URL.
+// Lue avant createClient, puis l'URL est nettoyée.
+const linkParams = [new URLSearchParams(location.hash.slice(1)), new URLSearchParams(location.search)];
+const linkError = linkParams.some((p) => p.has('error') || p.has('error_code'));
+if (linkError) history.replaceState(null, '', location.pathname);
+
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 const $ = (id) => document.getElementById(id);
@@ -11,10 +17,15 @@ const logoutBtn = $('logout');
 const statusEl = $('status');
 const loginForm = $('login-form');
 const signupForm = $('signup-form');
+const forgotForm = $('forgot-form');
+const linkExpired = $('link-expired');
+const resetView = $('reset-view');
+const passwordForm = $('reset-form');
 const itemForm = $('item-form');
 const fields = itemForm.elements; // évite les conflits avec form.id / form.title
 
 let me = null; // id de l'utilisateur connecté
+let recovering = false; // retour par un lien de réinitialisation : nouveau mot de passe à choisir
 
 function say(message) {
   statusEl.textContent = message;
@@ -45,13 +56,22 @@ function safeUrl(value) {
 
 // ---------- Authentification ----------
 
-supabase.auth.onAuthStateChange((_event, session) => {
+supabase.auth.onAuthStateChange((event, session) => {
+  if (event === 'PASSWORD_RECOVERY') recovering = true;
   // Différé : ne pas appeler Supabase directement dans ce callback.
   setTimeout(() => showSession(session), 0);
 });
 
 async function showSession(session) {
   const userId = session?.user?.id ?? null;
+  if (!userId) recovering = false;
+  resetView.hidden = !recovering;
+  if (recovering) {
+    // Rien d'autre tant que le nouveau mot de passe n'est pas choisi.
+    me = null;
+    loginView.hidden = appView.hidden = claimView.hidden = logoutBtn.hidden = true;
+    return;
+  }
   if (userId === me && userId !== null) return;
   me = userId;
   loginView.hidden = !!me;
@@ -107,6 +127,71 @@ signupForm.addEventListener('submit', async (e) => {
   }
 });
 
+// ---------- Mot de passe oublié ----------
+
+if (linkError) linkExpired.hidden = false;
+
+function openForgot() {
+  linkExpired.hidden = true;
+  forgotForm.hidden = false;
+  forgotForm.elements.email.value ||= loginForm.elements.email.value.trim();
+  forgotForm.elements.email.focus();
+}
+
+$('forgot-open').addEventListener('click', openForgot);
+$('link-expired-retry').addEventListener('click', openForgot);
+$('forgot-cancel').addEventListener('click', () => {
+  forgotForm.reset();
+  forgotForm.hidden = true;
+});
+
+forgotForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const submit = forgotForm.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  say('Envoi…');
+  const { error } = await supabase.auth.resetPasswordForEmail(forgotForm.elements.email.value.trim(), {
+    redirectTo: location.origin + location.pathname,
+  });
+  submit.disabled = false;
+  // Même message que l'adresse soit connue ou non ; seuls réseau et limite d'envoi diffèrent.
+  if (error && (error.status === 429 || error.name === 'AuthRetryableFetchError')) {
+    say('Impossible d\'envoyer pour le moment. Réessayez plus tard.');
+    return;
+  }
+  forgotForm.reset();
+  forgotForm.hidden = true;
+  say('Si cette adresse est enregistrée, un e-mail vient d\'être envoyé.');
+});
+
+passwordForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const password = passwordForm.elements.password.value;
+  if (password.length < 6) {
+    say('Mot de passe trop court : 6 caractères minimum.');
+    return;
+  }
+  if (password !== passwordForm.elements.confirm.value) {
+    say('Les deux mots de passe ne correspondent pas.');
+    return;
+  }
+  const submit = passwordForm.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  say('Enregistrement…');
+  const { data, error } = await supabase.auth.updateUser({ password });
+  submit.disabled = false;
+  if (error) {
+    if (error.code === 'same_password') say('Choisissez un mot de passe différent de l\'ancien.');
+    else if (error.code === 'weak_password') say('Mot de passe trop court : 6 caractères minimum.');
+    else say('Impossible d\'enregistrer le mot de passe. Réessayez ou demandez un nouveau lien.');
+    return;
+  }
+  passwordForm.reset();
+  recovering = false;
+  say('Mot de passe modifié.');
+  await showSession({ user: data.user });
+});
+
 logoutBtn.addEventListener('click', async () => {
   await supabase.auth.signOut();
   say('Vous êtes déconnecté.');
@@ -123,6 +208,7 @@ async function load() {
     // Idem : jamais les cadeaux hors liste prévus pour moi (RLS).
     supabase.from('extra_gifts').select('id, recipient_id, author_id, note').order('created_at'),
   ]);
+  if (recovering) return; // un lien de réinitialisation est arrivé pendant le chargement
   const error = profiles.error || items.error || reservations.error || extras.error;
   if (error) {
     say('Erreur de chargement. Réessayez dans un instant.');
@@ -281,6 +367,7 @@ async function removeExtra(gift) {
 
 async function showClaim() {
   const { data, error } = await supabase.from('family_members').select('id, display_name').order('display_name');
+  if (recovering) return;
   if (error) {
     say('Erreur de chargement. Réessayez dans un instant.');
     return;

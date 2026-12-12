@@ -172,6 +172,9 @@ form .actions .btn-secondary { margin-top: 1rem; }
 .person .extras .items { padding: 0; margin-bottom: 0.5rem; }
 .extra-form { width: 100%; margin-top: 0.5rem; }
 
+/* Lien de réinitialisation expiré */
+#link-expired p { margin: 0 0 0.75rem; font-weight: 600; }
+
 /* Choix du prénom (réclamation du Profil) */
 .claim-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
 .claim-list .btn { width: 100%; text-align: left; overflow-wrap: anywhere; }
