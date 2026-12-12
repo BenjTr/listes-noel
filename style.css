@@ -752,3 +752,10 @@ html { overscroll-behavior-y: contain; }
   .ptr:not([data-state="pull"], [data-state="ready"]) { transition: translate 0.2s ease, visibility 0.2s; }
   .ptr[data-state="busy"] .ptr-icon { animation: spin 0.9s linear infinite; }
 }
+
+/* ---------- Depuis votre dernière visite (accueil) ---------- */
+.news { border-inline-start: 4px solid var(--pine); }
+.news-list { list-style: none; margin: 0; padding: 0; }
+.news-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-1) var(--s-3); padding: var(--s-3) 0; }
+.news-list li + li { border-top: 1px solid var(--line); }
+.news-date { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }

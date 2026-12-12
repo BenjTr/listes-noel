@@ -339,6 +339,80 @@ begin
 end $$;
 
 -- ===============================================================
+-- « Depuis votre dernière visite » : recent_activity(since)
+-- ===============================================================
+-- État : B a réservé (nommé) le 1er cadeau de A ; hors liste B -> A et C -> B.
+-- C réserve maintenant le 2e cadeau de A de façon anonyme.
+-- La base réelle a d'autres activités : on ne compte que celles pour A, B, C.
+create temp table test_ids as select unnest(array[
+  'aaaaaaaa-0000-4000-8000-000000000001', 'bbbbbbbb-0000-4000-8000-000000000002',
+  'cccccccc-0000-4000-8000-000000000003']::uuid[]) as id;
+select set_config('request.jwt.claims',
+  '{"sub":"cccccccc-0000-4000-8000-000000000003","role":"authenticated"}', true);
+insert into public.reservations (item_id, anonymous)
+select id, true from public.items where title = 'Cadeau anonyme test RLS';
+
+-- ---- En tant que A : rien sur sa liste ni pour lui ----
+select set_config('request.jwt.claims',
+  '{"sub":"aaaaaaaa-0000-4000-8000-000000000001","role":"authenticated"}', true);
+do $$
+begin
+  if exists (select 1 from public.recent_activity(now() - interval '1 day') t
+             where t.recipient_id in (select id from test_ids) and recipient_id = 'aaaaaaaa-0000-4000-8000-000000000001') then
+    raise exception 'ECHEC : recent_activity montre à A une activité sur sa liste';
+  end if;
+  if (select count(*) from public.recent_activity(now() - interval '1 day') t where t.recipient_id in (select id from test_ids)) <> 1 then
+    raise exception 'ECHEC : A devrait voir seulement le hors liste de C pour B';
+  end if;
+end $$;
+
+-- ---- En tant que B : la Réservation anonyme de C, sans nom ; pas ses actes ----
+select set_config('request.jwt.claims',
+  '{"sub":"bbbbbbbb-0000-4000-8000-000000000002","role":"authenticated"}', true);
+do $$
+begin
+  if (select count(*) from public.recent_activity(now() - interval '1 day') t where t.recipient_id in (select id from test_ids)) <> 1 then
+    raise exception 'ECHEC : B devrait voir une seule activité (la Réservation anonyme)';
+  end if;
+  if exists (select 1 from public.recent_activity(now() - interval '1 day') t
+             where t.recipient_id in (select id from test_ids)
+               and (kind <> 'reservation' or actor_id is not null
+                    or item_title <> 'Cadeau anonyme test RLS')) then
+    raise exception 'ECHEC : la Réservation anonyme révèle son auteur à B';
+  end if;
+  if exists (select 1 from public.recent_activity(now() - interval '1 day') t
+             where t.recipient_id in (select id from test_ids) and actor_id = 'bbbbbbbb-0000-4000-8000-000000000002') then
+    raise exception 'ECHEC : B voit ses propres actions';
+  end if;
+end $$;
+
+-- ---- En tant que C : la Réservation nommée de B et le hors liste B -> A ----
+select set_config('request.jwt.claims',
+  '{"sub":"cccccccc-0000-4000-8000-000000000003","role":"authenticated"}', true);
+do $$
+begin
+  if (select count(*) from public.recent_activity(now() - interval '1 day') t
+      where t.recipient_id in (select id from test_ids) and actor_id = 'bbbbbbbb-0000-4000-8000-000000000002') <> 2
+     or (select count(*) from public.recent_activity(now() - interval '1 day') t where t.recipient_id in (select id from test_ids)) <> 2 then
+    raise exception 'ECHEC : C devrait voir les 2 actions de B, et pas les siennes';
+  end if;
+  -- since : seulement ce qui est plus récent
+  if exists (select 1 from public.recent_activity(now())) then
+    raise exception 'ECHEC : recent_activity ignore since';
+  end if;
+end $$;
+
+-- ---- En tant que D (sans Profil) : rien ----
+select set_config('request.jwt.claims',
+  '{"sub":"dddddddd-0000-4000-8000-000000000004","role":"authenticated"}', true);
+do $$
+begin
+  if exists (select 1 from public.recent_activity(now() - interval '1 day')) then
+    raise exception 'ECHEC : un compte sans Profil voit recent_activity';
+  end if;
+end $$;
+
+-- ===============================================================
 -- Réclamation du Profil (REQ-19 à REQ-23)
 -- ===============================================================
 

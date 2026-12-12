@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=11'; // bumper ?v= à chaque déploiement (voir README)
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=12'; // bumper ?v= à chaque déploiement (voir README)
 
-const VERSION = 11; // doit être égal au ?v= d'index.html (voir README)
+const VERSION = 12; // doit être égal au ?v= d'index.html (voir README)
 let lastCheck = 0;
 // L'appli installée garde un vieil index.html en cache : on lit celui du serveur et on recharge s'il est plus récent.
 async function checkUpdate(force = false) {
@@ -374,6 +374,7 @@ async function fetchAndRender() {
   }
 
   if (appView.hidden) {
+    showNews(names); // ouverture ou rechargement de l'appli seulement : la carte reste pendant la session
     // Première arrivée dans l'application : l'accueil, sauf lien direct vers un écran.
     let route = currentRoute();
     if (!route) {
@@ -383,6 +384,39 @@ async function fetchAndRender() {
     setAppVisible(true);
     showRoute(route);
   }
+}
+
+// « Depuis votre dernière visite » : qui a pris quoi chez les autres. La base
+// (recent_activity) n'envoie jamais rien sur ma liste ni pour moi, ni mes propres
+// actions, ni l'auteur d'une réservation anonyme.
+const newsDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+async function showNews(names) {
+  const box = $('news');
+  if (!box) return; // vieil index.html en cache
+  box.replaceChildren(); // autre compte sur le même appareil : rien de l'ancien
+  const key = `lastSeen:${me}`;
+  const since = localStorage.getItem(key) ?? new Date(Date.now() - 30 * 864e5).toISOString(); // 1re visite : 30 jours
+  const { data, error } = await supabase.rpc('recent_activity', { since });
+  if (error) return console.error(error); // pas bloquant : le reste de l'appli marche
+  if (!data.length) {
+    box.replaceChildren(el('p', { className: 'hint', textContent: 'Rien de nouveau depuis votre dernière visite.' }));
+    return;
+  }
+  const list = el('ul', { className: 'news-list' });
+  for (const a of data) {
+    const who = (a.actor_id && names.get(a.actor_id)) || 'Quelqu\'un';
+    const forWhom = names.get(a.recipient_id) ?? 'quelqu\'un';
+    const text = a.kind === 'extra'
+      ? `${who} prévoit un cadeau hors liste pour ${forWhom}`
+      : `${who} a pris « ${a.item_title} » pour ${forWhom}`;
+    list.append(el('li', {},
+      el('span', { textContent: text }),
+      el('time', { className: 'news-date', dateTime: a.created_at, textContent: newsDate.format(new Date(a.created_at)) })));
+  }
+  box.replaceChildren(el('aside', { className: 'card news' },
+    el('h3', { textContent: 'Depuis votre dernière visite' }), list));
+  // Heure de la base (pas l'horloge du téléphone) : rien n'est sauté ni montré deux fois.
+  localStorage.setItem(key, data[0].created_at);
 }
 
 const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;

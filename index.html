@@ -14,8 +14,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&amp;display=swap">
-  <link rel="stylesheet" href="style.css?v=11">
-  <script type="module" src="app.js?v=11"></script>
+  <link rel="stylesheet" href="style.css?v=12">
+  <script type="module" src="app.js?v=12"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Aller au contenu</a>
@@ -116,6 +116,8 @@
     <div id="app-view" hidden>
       <section id="view-accueil" class="view" data-view="accueil" aria-labelledby="home-title">
         <h2 id="home-title" tabindex="-1">Mes cadeaux à offrir</h2>
+        <!-- Depuis votre dernière visite : rempli par app.js à l'ouverture de l'appli. -->
+        <div id="news"></div>
         <!-- Tuto d'installation : téléphone seulement, si l'appli n'est pas déjà installée (app.js). -->
         <aside id="install-card" class="card install" aria-labelledby="install-title" tabindex="-1" hidden>
           <h3 id="install-title">Installer l'appli sur votre téléphone</h3>
