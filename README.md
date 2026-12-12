@@ -111,7 +111,7 @@ Cette clé est publique par conception ; ne mettez **jamais** la clé `service_r
 1. Créez un dépôt GitHub et poussez-y ces fichiers (avec `config.js` rempli).
 2. Dépôt > **Settings** > **Pages** > **Source : Deploy from a branch**, branche `main`, dossier `/ (root)`.
 3. Après une minute, le site est sur `https://VOTRE-PSEUDO.github.io/NOM-DU-DEPOT/`.
-   À chaque déploiement, augmentez le numéro de version `?v=N` (dans `index.html` pour `style.css` et `app.js`, et dans `app.js` pour `config.js`) pour éviter un vieux fichier en cache.
+   À chaque déploiement, augmentez le numéro de version `?v=N` (dans `index.html` pour `style.css` et `app.js`, et dans `app.js` pour `config.js` et la constante `VERSION`) pour éviter un vieux fichier en cache.
 4. Dans Supabase > **Authentication** > **URL Configuration**, mettez cette adresse dans **Site URL**.
 
 Pour tester en local : le site utilise des modules JS, il faut donc un petit serveur

@@ -1,5 +1,22 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=10'; // bumper ?v= à chaque déploiement (voir README)
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=11'; // bumper ?v= à chaque déploiement (voir README)
+
+const VERSION = 11; // doit être égal au ?v= d'index.html (voir README)
+let lastCheck = 0;
+// L'appli installée garde un vieil index.html en cache : on lit celui du serveur et on recharge s'il est plus récent.
+async function checkUpdate(force = false) {
+  if (!force && Date.now() - lastCheck < 60000) return;
+  lastCheck = Date.now();
+  try {
+    const html = await (await fetch(location.pathname, { cache: 'no-store' })).text();
+    const v = Number(html.match(/app\.js\?v=(\d+)/)?.[1]);
+    if (v > VERSION && sessionStorage.getItem('reloadedFor') !== String(v)) { // une seule fois par version : pas de boucle
+      sessionStorage.setItem('reloadedFor', v);
+      location.reload();
+    }
+  } catch {} // hors ligne : on garde la version en place
+}
+checkUpdate(true);
 
 // Lien de réinitialisation expiré ou déjà utilisé : Supabase renvoie une erreur dans l'URL.
 // Lue avant createClient, puis l'URL est nettoyée.
@@ -129,6 +146,7 @@ tabbar?.addEventListener('click', (e) => {
 
 // Appli revenue au premier plan (téléphone) : les autres ont pu réserver entre-temps.
 document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') checkUpdate();
   if (document.visibilityState === 'visible' && me && !recovering && !appView.hidden) load();
 });
 
@@ -161,6 +179,7 @@ async function endPull(e) {
   if (pullDist < PULL || e.type === 'touchcancel') return setPull(0, '');
   setPull(PULL, 'busy', 'Actualisation…');
   say('Actualisation…');
+  checkUpdate();
   try { await load(); } finally {
     if (statusEl.textContent === 'Actualisation…') say('');
     setPull(0, '');
