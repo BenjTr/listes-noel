@@ -14,8 +14,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&amp;display=swap">
-  <link rel="stylesheet" href="style.css?v=7">
-  <script type="module" src="app.js?v=7"></script>
+  <link rel="stylesheet" href="style.css?v=8">
+  <script type="module" src="app.js?v=8"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Aller au contenu</a>
@@ -146,9 +146,8 @@
         <h2 id="mine-title" tabindex="-1">Ma liste</h2>
         <p class="hint">Vous ne voyez jamais qui a réservé vos cadeaux : c'est une surprise !</p>
 
-        <form id="item-form" class="card">
+        <form id="item-form" class="card" aria-labelledby="item-form-title">
           <h3 id="item-form-title">Ajouter une idée</h3>
-          <input type="hidden" name="id">
 
           <label for="item-title">Titre</label>
           <input id="item-title" name="title" type="text" maxlength="200" required autocomplete="off">
@@ -186,11 +185,13 @@
 
           <div class="actions">
             <button type="submit" class="btn btn-primary" id="item-submit">Ajouter</button>
-            <button type="button" class="btn btn-secondary" id="item-cancel" hidden>Annuler</button>
           </div>
         </form>
 
-        <ul id="my-items" class="items items-cards"></ul>
+        <section class="my-ideas" aria-labelledby="my-items-title">
+          <h3 id="my-items-title">Mes idées</h3>
+          <ul id="my-items" class="items items-cards"></ul>
+        </section>
       </section>
 
       <section id="view-famille" class="view" data-view="famille" aria-labelledby="family-title" hidden>

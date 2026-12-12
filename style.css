@@ -267,7 +267,7 @@ form label {
   margin: var(--s-5) 0 var(--s-2);
 }
 form label:first-of-type { margin-top: 0; }
-form h3 + input[type="hidden"] + label { margin-top: var(--s-4); }
+form h3 + label { margin-top: var(--s-4); }
 
 input, select {
   width: 100%;
@@ -455,6 +455,9 @@ form .actions { margin-top: var(--s-5); }
 .items:not(.items-cards) > .item:first-child { border-top: 0; }
 
 /* Ma liste : chaque idée dans sa propre carte. */
+/* Ma liste : la liste est un bloc à part, sous le formulaire d'ajout. */
+.my-ideas { margin-top: var(--s-7); padding-top: var(--s-6); border-top: 1px solid var(--line); }
+
 .items-cards .item {
   background: var(--card);
   border: 1px solid var(--line);

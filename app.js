@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=7'; // bumper ?v= à chaque déploiement (voir README)
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=8'; // bumper ?v= à chaque déploiement (voir README)
 
 // Lien de réinitialisation expiré ou déjà utilisé : Supabase renvoie une erreur dans l'URL.
 // Lue avant createClient, puis l'URL est nettoyée.
@@ -22,10 +22,10 @@ const linkExpired = $('link-expired');
 const resetView = $('reset-view');
 const passwordForm = $('reset-form');
 const itemForm = $('item-form');
-const fields = itemForm.elements; // évite les conflits avec form.id / form.title
 
 let me = null; // id de l'utilisateur connecté
 let recovering = false; // retour par un lien de réinitialisation : nouveau mot de passe à choisir
+let closeEdit = null; // ferme la modification en cours : une seule idée à la fois
 let personToOpen = null; // liste à déplier en arrivant sur « Famille » depuis l'accueil
 
 // Ton du message, pour le style seulement : « … » = en cours, échec = erreur, sinon info.
@@ -387,20 +387,24 @@ function itemDetails(item, { showCategory = true } = {}) {
 function renderMine(items) {
   const list = $('my-items');
   list.replaceChildren();
+  closeEdit = null;
+  $('my-items-title').textContent = `Mes idées (${items.length})`;
   if (!items.length) {
     list.append(el('li', { className: 'empty', textContent: 'Votre liste est vide pour l\'instant.' }));
     return;
   }
   for (const item of items) {
-    list.append(
-      el('li', { className: 'item' },
-        itemDetails(item),
-        el('div', { className: 'actions' },
-          button('Modifier', () => startEdit(item), undefined, `Modifier « ${item.title} »`),
-          button('Supprimer', () => removeItem(item), 'btn btn-danger', `Supprimer « ${item.title} »`),
-        ),
+    const li = el('li', { className: 'item' });
+    li.dataset.id = item.id;
+    const edit = button('Modifier', () => startEdit(item, li, edit), undefined, `Modifier « ${item.title} »`);
+    li.append(
+      itemDetails(item),
+      el('div', { className: 'actions' },
+        edit,
+        button('Supprimer', () => removeItem(item), 'btn btn-danger', `Supprimer « ${item.title} »`),
       ),
     );
+    list.append(li);
   }
 }
 
@@ -552,32 +556,46 @@ async function claim(member) {
 
 // ---------- Ma liste : ajouter / modifier / supprimer ----------
 
-function startEdit(item) {
-  fields.id.value = item.id;
-  fields.title.value = item.title;
-  fields.url.value = item.url ?? '';
-  fields.note.value = item.note ?? '';
-  fields.category.value = item.category ?? '';
-  fields.price.value = item.price_eur ?? '';
-  $('item-form-title').textContent = 'Modifier l\'idée';
-  $('item-submit').textContent = 'Enregistrer';
-  $('item-cancel').hidden = false;
-  fields.title.focus();
+// Modification sur place : la carte de l'idée devient une copie du formulaire d'ajout.
+function startEdit(item, li, editBtn) {
+  closeEdit?.();
+  const card = [...li.childNodes];
+  const form = itemForm.cloneNode(true);
+  form.className = 'edit-form';
+  for (const node of form.querySelectorAll('[id]')) node.id += '-' + item.id;
+  for (const label of form.querySelectorAll('label')) label.htmlFor += '-' + item.id;
+  form.removeAttribute('id');
+  form.setAttribute('aria-labelledby', `item-form-title-${item.id}`);
+  form.querySelector('h3').textContent = `Modifier « ${item.title} »`;
+  const f = form.elements;
+  f.title.value = item.title;
+  f.url.value = item.url ?? '';
+  f.note.value = item.note ?? '';
+  f.category.value = item.category ?? '';
+  f.price.value = item.price_eur ?? '';
+  form.querySelector('[type=submit]').textContent = 'Enregistrer';
+  closeEdit = () => { closeEdit = null; li.replaceChildren(...card); };
+  form.querySelector('.actions').append(button('Annuler', () => { closeEdit(); editBtn.focus(); }));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!(await saveItem(form, item.id))) return;
+    await load();
+    $('my-items').querySelector(`[data-id="${CSS.escape(String(item.id))}"] .btn`)?.focus();
+  });
+  li.replaceChildren(form);
+  f.title.focus();
 }
-
-function resetForm() {
-  itemForm.reset();
-  fields.id.value = '';
-  $('item-form-title').textContent = 'Ajouter une idée';
-  $('item-submit').textContent = 'Ajouter';
-  $('item-cancel').hidden = true;
-}
-
-$('item-cancel').addEventListener('click', resetForm);
 
 itemForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const id = fields.id.value;
+  if (!(await saveItem(itemForm))) return;
+  itemForm.reset();
+  await load();
+});
+
+// Lit, vérifie et enregistre une idée : ajout (id absent) ou modification. Renvoie true si c'est fait.
+async function saveItem(form, id) {
+  const fields = form.elements; // évite les conflits avec form.id / form.title
   const row = {
     title: fields.title.value.trim(),
     url: fields.url.value.trim() || null,
@@ -585,33 +603,31 @@ itemForm.addEventListener('submit', async (e) => {
     category: fields.category.value || null,
     price_eur: fields.price.value === '' ? null : Math.round(Number(fields.price.value) * 100) / 100,
   };
-  if (!row.title) return;
+  if (!row.title) return false;
   if (fields.price.validity.badInput || row.price_eur != null && !(row.price_eur >= 0 && row.price_eur < 1000000)) {
     say('Le prix estimé doit être un nombre positif.');
-    return;
+    return false;
   }
   if (row.url && !safeUrl(row.url)) {
     say('Le lien doit commencer par http:// ou https://');
-    return;
+    return false;
   }
   const { error } = id
     ? await supabase.from('items').update(row).eq('id', id)
     : await supabase.from('items').insert(row);
   if (error) {
     say('Impossible d\'enregistrer. Réessayez.');
-    return;
+    return false;
   }
   say(id ? 'Idée modifiée.' : 'Idée ajoutée.');
-  resetForm();
-  await load();
-});
+  return true;
+}
 
 async function removeItem(item) {
   // Même message pour toutes les idées : ne révèle pas si elle est réservée.
   if (!confirm('Attention, quelqu\'un a peut-être déjà acheté ce cadeau. Supprimer quand même ?')) return;
   const { error } = await supabase.from('items').delete().eq('id', item.id);
   say(error ? 'Impossible de supprimer. Réessayez.' : 'Idée supprimée.');
-  if (fields.id.value === String(item.id)) resetForm();
   await load();
 }
 
